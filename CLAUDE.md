@@ -9,6 +9,7 @@
 - 워치 빌드 확인: `xcodebuild -workspace ios/Runner.xcworkspace -scheme ChangeWatch -destination 'generic/platform=watchOS Simulator' CODE_SIGNING_ALLOWED=NO build` — 유니버설 시뮬레이터 빌드가 실패하면 `ONLY_ACTIVE_ARCH=YES ARCHS=arm64` 추가.
 - `flutter build ios` 는 워치 컴패니언 때문에 `-d` 없이는 실패한다.
 - 워치 스크린샷: `tool/capture_watch_screenshots.sh "<시뮬레이터명>" <접두사>`
+- iPhone·iPad 스크린샷: `integration_test/screenshot_test.dart` 가 데모 데이터를 넣고 `CHECKPOINT:<이름>` 마다 멈춘다 — 그때 `simctl io <udid> screenshot` 으로 캡처, 상태표시줄은 `simctl status_bar <udid> override --time 9:41`. 6.9"는 iPhone 16 Pro Max(1320×2868), 13"는 iPad Pro 13 M4(2064×2752). 결과는 `screenshots/iphone_6.9`, `screenshots/ipad_13`.
 - 업로드: `xcrun altool --validate-app` 먼저(실패해도 빌드번호 안 씀) → `--upload-app`. API 키는 `~/.appstoreconnect/private_keys/`, Issuer ID는 `~/.appstoreconnect/issuer_id`.
 
 ## 알림 — 가장 자주 깨지는 곳
