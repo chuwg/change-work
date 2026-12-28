@@ -1,7 +1,8 @@
 class AppConstants {
   AppConstants._();
 
-  static const String appName = 'Change';
+  static const String appName = '교대리듬';
+  static const String calendarName = '$appName 근무';
   static const String appVersion = '1.0.0';
   static const String dbName = 'change.db';
   static const int dbVersion = 6;
@@ -55,6 +56,8 @@ class AppConstants {
   static const String motivationEnabledKey = 'motivation_enabled';
   static const String calendarSyncKey = 'calendar_sync_enabled';
   static const String recoveryGuideKey = 'recovery_guide';
+  static const String drowsyAlertKey = 'drowsy_alert';
+  static const String drowsyOffsetKey = 'drowsy_offset_minutes';
   static const String icloudBackupKey = 'icloud_backup_enabled';
   static const String motivationHourKey = 'motivation_hour';
   static const String motivationMinuteKey = 'motivation_minute';
@@ -94,16 +97,6 @@ class AppConstants {
     'anxious',
   ];
 
-  // Salary settings
-  static const String salarySettingsKey = 'salary_settings';
-
   // Widget
   static const String appGroupId = 'group.com.change.app.change';
-  static const String payTypeHourly = 'hourly';
-  static const String payTypeMonthly = 'monthly';
-  static const double defaultNightMultiplier = 1.5;
-  static const double defaultWeekendMultiplier = 1.5;
-  static const double defaultOvertimeMultiplier = 1.5;
-  static const double defaultShiftHours = 8.0;
-  static const double overtimeThresholdHoursPerWeek = 40.0;
 }

@@ -106,10 +106,11 @@ class BackupService {
     AppConstants.shiftReminderKey,
     AppConstants.reminderMinutesKey,
     AppConstants.recoveryGuideKey,
+    AppConstants.drowsyAlertKey,
+    AppConstants.drowsyOffsetKey,
     AppConstants.motivationEnabledKey,
     AppConstants.motivationHourKey,
     AppConstants.motivationMinuteKey,
-    AppConstants.salarySettingsKey,
     'theme_mode',
   ];
 

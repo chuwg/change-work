@@ -264,25 +264,4 @@ class AppHelpers {
         return Icons.sentiment_neutral_rounded;
     }
   }
-
-  // Salary helpers
-  static String formatKRW(double amount) {
-    if (amount >= 100000000) {
-      final eok = amount / 100000000;
-      return '${eok.toStringAsFixed(eok % 1 == 0 ? 0 : 1)}억원';
-    } else if (amount >= 10000) {
-      final man = amount / 10000;
-      return '${man.toStringAsFixed(man % 1 == 0 ? 0 : 1)}만원';
-    }
-    return '${amount.toStringAsFixed(0)}원';
-  }
-
-  static String formatKRWFull(double amount) {
-    final formatter = NumberFormat('#,###', 'ko_KR');
-    return '₩${formatter.format(amount.round())}';
-  }
-
-  static String getPayTypeLabel(String payType) {
-    return payType == AppConstants.payTypeHourly ? '시급제' : '월급제';
-  }
 }

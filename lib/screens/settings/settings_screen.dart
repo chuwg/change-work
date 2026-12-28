@@ -6,16 +6,15 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../config/theme.dart';
 import '../../providers/energy_provider.dart';
 import '../../providers/health_sync_provider.dart';
-import '../../providers/salary_provider.dart';
 import '../../providers/schedule_provider.dart';
 import '../../providers/theme_provider.dart';
 import '../../providers/sleep_provider.dart';
 import '../../models/user_profile.dart';
 import '../../services/database_service.dart';
 import '../../services/notification_service.dart';
+import '../../services/notification_plan.dart';
 import '../../services/notification_scheduler.dart';
 import '../../utils/constants.dart';
-import '../../config/routes.dart';
 import 'profile_edit_screen.dart';
 import 'notification_status_screen.dart';
 import 'shift_times_screen.dart';
@@ -34,6 +33,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   bool _sleepReminder = true;
   bool _shiftReminder = true;
   bool _recoveryGuide = true;
+  bool _drowsyAlert = true;
+  int _drowsyOffset = NotificationPlanner.defaultDrowsyOffset;
   bool _motivationEnabled = false;
   bool _calendarSync = false;
   bool _backupEnabled = true;
@@ -64,6 +65,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       _sleepReminder = prefs.getBool(AppConstants.sleepReminderKey) ?? true;
       _shiftReminder = prefs.getBool(AppConstants.shiftReminderKey) ?? true;
       _recoveryGuide = prefs.getBool(AppConstants.recoveryGuideKey) ?? true;
+      _drowsyAlert = prefs.getBool(AppConstants.drowsyAlertKey) ?? true;
+      _drowsyOffset = prefs.getInt(AppConstants.drowsyOffsetKey) ??
+          NotificationPlanner.defaultDrowsyOffset;
       _motivationEnabled =
           prefs.getBool(AppConstants.motivationEnabledKey) ?? false;
       _calendarSync = prefs.getBool(AppConstants.calendarSyncKey) ?? false;
@@ -94,6 +98,51 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setBool(AppConstants.recoveryGuideKey, value);
     setState(() => _recoveryGuide = value);
+    await NotificationScheduler.rescheduleForSchedule(
+        ref.read(scheduleProvider));
+  }
+
+  Future<void> _saveDrowsyAlert(bool value) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool(AppConstants.drowsyAlertKey, value);
+    setState(() => _drowsyAlert = value);
+    await NotificationScheduler.rescheduleForSchedule(
+        ref.read(scheduleProvider));
+  }
+
+  Future<void> _pickDrowsyOffset() async {
+    final picked = await showDialog<int>(
+      context: context,
+      builder: (ctx) => SimpleDialog(
+        backgroundColor: AppTheme.surfaceDarkElevated,
+        title: Text('졸음 알림 받을 때',
+            style: TextStyle(color: AppTheme.textPrimary)),
+        children: [
+          for (final m in NotificationPlanner.drowsyOffsetOptions)
+            SimpleDialogOption(
+              onPressed: () => Navigator.pop(ctx, m),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      NotificationPlanner.drowsyOffsetLabel(m),
+                      style: TextStyle(
+                          color: AppTheme.textPrimary, fontSize: 15),
+                    ),
+                  ),
+                  if (m == _drowsyOffset)
+                    Icon(Icons.check_rounded,
+                        color: AppTheme.primary, size: 20),
+                ],
+              ),
+            ),
+        ],
+      ),
+    );
+    if (picked == null || picked == _drowsyOffset) return;
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setInt(AppConstants.drowsyOffsetKey, picked);
+    setState(() => _drowsyOffset = picked);
     await NotificationScheduler.rescheduleForSchedule(
         ref.read(scheduleProvider));
   }
@@ -235,7 +284,6 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       await ref.read(scheduleProvider.notifier).reloadAfterImport();
       ref.read(sleepProvider.notifier).loadRecords();
       ref.read(energyProvider.notifier).loadRecords();
-      ref.read(salaryProvider.notifier).loadSettings();
       await ref.read(themeModeProvider.notifier).reload();
       await _loadPreferences();
       await _loadProfile();
@@ -256,7 +304,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       if (!mounted) return;
       setState(() => _calendarSync = false);
       messenger.showSnackBar(
-        const SnackBar(content: Text('캘린더에서 Change 근무 캘린더를 삭제했어요')),
+        const SnackBar(
+            content: Text('캘린더에서 ${AppConstants.calendarName} 캘린더를 삭제했어요')),
       );
       return;
     }
@@ -267,7 +316,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     switch (result) {
       case CalendarSyncResult.synced:
         messenger.showSnackBar(const SnackBar(
-          content: Text('캘린더 앱의 "Change 근무" 캘린더에 근무를 표시했어요'),
+          content: Text('캘린더 앱의 "${AppConstants.calendarName}" 캘린더에 근무를 표시했어요'),
         ));
       case CalendarSyncResult.denied:
         setState(() => _calendarSync = false);
@@ -447,33 +496,6 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
 
             const SizedBox(height: 24),
 
-            // Salary settings
-            _buildSectionHeader('급여 설정'),
-            const SizedBox(height: 8),
-            Container(
-              decoration: AppTheme.glassCard,
-              child: Column(
-                children: [
-                  _buildActionTile(
-                    icon: Icons.account_balance_wallet_rounded,
-                    title: '급여 설정',
-                    subtitle: '시급/월급 및 수당 설정',
-                    onTap: () =>
-                        Navigator.pushNamed(context, AppRoutes.salarySettings),
-                  ),
-                  const Divider(height: 1, indent: 56),
-                  _buildActionTile(
-                    icon: Icons.bar_chart_rounded,
-                    title: '급여 내역',
-                    subtitle: '월별 예상 급여 및 수당 내역',
-                    onTap: () => Navigator.pushNamed(context, AppRoutes.salary),
-                  ),
-                ],
-              ),
-            ),
-
-            const SizedBox(height: 24),
-
             // Appearance
             _buildSectionHeader('화면'),
             const SizedBox(height: 8),
@@ -530,6 +552,23 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                   ),
                   const Divider(height: 1, indent: 56),
                   _buildSwitchTile(
+                    icon: Icons.directions_car_rounded,
+                    title: '퇴근길 졸음 알림',
+                    subtitle: '야간근무 퇴근길, 수면 기록으로 졸음 위험 안내',
+                    value: _drowsyAlert,
+                    onChanged: (v) => _saveDrowsyAlert(v),
+                  ),
+                  if (_drowsyAlert) ...[
+                    const Divider(height: 1, indent: 56),
+                    _buildPickerRow(
+                      icon: Icons.schedule_rounded,
+                      label: '받을 때',
+                      value: NotificationPlanner.drowsyOffsetLabel(_drowsyOffset),
+                      onTap: _pickDrowsyOffset,
+                    ),
+                  ],
+                  const Divider(height: 1, indent: 56),
+                  _buildSwitchTile(
                     icon: Icons.format_quote_rounded,
                     title: '오늘의 한 마디',
                     subtitle: '교대근무자를 위한 동기부여 메시지',
@@ -538,46 +577,12 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                   ),
                   if (_motivationEnabled) ...[
                     const Divider(height: 1, indent: 56),
-                    InkWell(
+                    _buildPickerRow(
+                      icon: Icons.access_time_rounded,
+                      label: '알림 시간',
+                      value: '${_motivationHour.toString().padLeft(2, '0')}:'
+                          '${_motivationMinute.toString().padLeft(2, '0')}',
                       onTap: _pickMotivationTime,
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(
-                            horizontal: 16, vertical: 14),
-                        child: Row(
-                          children: [
-                            Container(
-                              width: 36,
-                              height: 36,
-                              decoration: BoxDecoration(
-                                color: AppTheme.primary.withValues(alpha: 0.15),
-                                borderRadius: BorderRadius.circular(10),
-                              ),
-                              child: Icon(Icons.access_time_rounded,
-                                  color: AppTheme.primary, size: 18),
-                            ),
-                            const SizedBox(width: 12),
-                            Expanded(
-                              child: Text(
-                                '알림 시간',
-                                style: TextStyle(
-                                    color: AppTheme.textPrimary, fontSize: 14),
-                              ),
-                            ),
-                            Text(
-                              '${_motivationHour.toString().padLeft(2, '0')}:'
-                              '${_motivationMinute.toString().padLeft(2, '0')}',
-                              style: TextStyle(
-                                color: AppTheme.primary,
-                                fontSize: 15,
-                                fontWeight: FontWeight.w600,
-                              ),
-                            ),
-                            const SizedBox(width: 4),
-                            Icon(Icons.chevron_right_rounded,
-                                color: AppTheme.textTertiary, size: 18),
-                          ],
-                        ),
-                      ),
                     ),
                   ],
                 ],
@@ -654,7 +659,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 child: _buildSwitchTile(
                   icon: Icons.event_available_rounded,
                   title: 'iPhone 캘린더에 근무 표시',
-                  subtitle: '"Change 근무" 캘린더로 추가돼요 · 가족과 공유 가능',
+                  subtitle: '"${AppConstants.calendarName}" 캘린더로 추가돼요 · 가족과 공유 가능',
                   value: _calendarSync,
                   onChanged: _setCalendarSync,
                 ),
@@ -1039,6 +1044,52 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
         fontSize: 13,
         fontWeight: FontWeight.w600,
         letterSpacing: 0.5,
+      ),
+    );
+  }
+
+  /// A tappable "label ... value >" row under a switch, for its setting.
+  Widget _buildPickerRow({
+    required IconData icon,
+    required String label,
+    required String value,
+    required VoidCallback onTap,
+  }) {
+    return InkWell(
+      onTap: onTap,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+        child: Row(
+          children: [
+            Container(
+              width: 36,
+              height: 36,
+              decoration: BoxDecoration(
+                color: AppTheme.primary.withValues(alpha: 0.15),
+                borderRadius: BorderRadius.circular(10),
+              ),
+              child: Icon(icon, color: AppTheme.primary, size: 18),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Text(
+                label,
+                style: TextStyle(color: AppTheme.textPrimary, fontSize: 14),
+              ),
+            ),
+            Text(
+              value,
+              style: TextStyle(
+                color: AppTheme.primary,
+                fontSize: 15,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+            const SizedBox(width: 4),
+            Icon(Icons.chevron_right_rounded,
+                color: AppTheme.textTertiary, size: 18),
+          ],
+        ),
       ),
     );
   }

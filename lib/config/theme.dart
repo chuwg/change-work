@@ -191,9 +191,6 @@ class AppTheme {
       isDark ? const Color(0xFF6B5A80) : const Color(0xFF6E5FB8);
   static Color get circadianWaking => _palette.success;
 
-  static Color get salaryGreen =>
-      isDark ? const Color(0xFF5DB882) : const Color(0xFF2F8F5B);
-
   static const List<Color> sleepGradient = [
     Color(0xFF2A1F3D),
     Color(0xFF3D2E52),
@@ -237,14 +234,6 @@ class AppTheme {
         colors: isDark
             ? const [Color(0xFF3D2A1A), Color(0xFF4A3520)]
             : const [Color(0xFFE09A3C), Color(0xFFEFB65F)],
-        begin: Alignment.topLeft,
-        end: Alignment.bottomRight,
-      );
-
-  static LinearGradient get salaryCardGradient => LinearGradient(
-        colors: isDark
-            ? const [Color(0xFF1A3D2A), Color(0xFF243D2D)]
-            : const [Color(0xFF2F8F5B), Color(0xFF4FAE78)],
         begin: Alignment.topLeft,
         end: Alignment.bottomRight,
       );

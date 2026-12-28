@@ -18,6 +18,7 @@ import 'providers/schedule_provider.dart';
 import 'providers/health_sync_provider.dart';
 import 'providers/tab_provider.dart';
 import 'providers/theme_provider.dart';
+import 'utils/constants.dart';
 
 class ChangeApp extends ConsumerWidget {
   const ChangeApp({super.key});
@@ -30,7 +31,7 @@ class ChangeApp extends ConsumerWidget {
     applyPalette(context, mode);
 
     return MaterialApp(
-      title: 'Change',
+      title: AppConstants.appName,
       debugShowCheckedModeBanner: false,
       theme: AppTheme.lightTheme,
       darkTheme: AppTheme.darkTheme,

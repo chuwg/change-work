@@ -12,6 +12,7 @@ import '../models/sleep_record.dart';
 import '../models/energy_record.dart';
 import '../widgets/export_calendar_widget.dart';
 import 'database_service.dart';
+import '../utils/constants.dart';
 
 const _uuid = Uuid();
 
@@ -95,7 +96,7 @@ class ExportService {
     await SharePlus.instance.share(
       ShareParams(
         files: files,
-        subject: 'Change 앱 데이터 ($dateStr)',
+        subject: '${AppConstants.appName} 앱 데이터 ($dateStr)',
         sharePositionOrigin: origin,
       ),
     );

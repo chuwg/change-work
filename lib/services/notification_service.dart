@@ -329,6 +329,9 @@ class NotificationService {
       case NotificationKind.recovery:
         return _details('recovery_guide', '회복 가이드', '야간근무 후 수면·리듬 회복 안내',
             high: false);
+      case NotificationKind.drowsyCommute:
+        return _details(
+            'drowsy_commute', '퇴근길 졸음 알림', '야간근무 퇴근길 졸음운전 위험 안내');
     }
   }
 

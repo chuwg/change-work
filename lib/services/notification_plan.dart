@@ -19,6 +19,35 @@ enum NotificationKind {
   /// Shortly after a night shift ends: how to sleep and get the rhythm back,
   /// tailored to what comes next.
   recovery,
+
+  /// Just before a night shift ends: how risky the drive home looks.
+  drowsyCommute,
+}
+
+/// One stretch of sleep, as far as the drowsiness estimate cares.
+typedef SleepSpan = ({DateTime start, DateTime end});
+
+enum DrowsyLevel { high, caution }
+
+/// How drowsy the commute after one night shift is likely to be.
+///
+/// [hoursAwake] and [sleepLast24h] are null when the sleep before the shift
+/// is not on record yet — the plan is often built days ahead, and claiming
+/// "you slept 1 hour" from a half-recorded day would be wrong.
+class DrowsyRisk {
+  final DrowsyLevel level;
+  final double? hoursAwake;
+  final double? sleepLast24h;
+  final int nightInRow;
+  final double shiftHours;
+
+  const DrowsyRisk({
+    required this.level,
+    required this.hoursAwake,
+    required this.sleepLast24h,
+    required this.nightInRow,
+    required this.shiftHours,
+  });
 }
 
 /// One notification the app intends to have sitting in the OS queue.
@@ -62,12 +91,37 @@ class NotificationPlanner {
   // the planner; everything in [allIds] gets cancelled on reschedule, so the
   // planner must never own them.
   static const int recoveryBaseId = 7000;
+  static const int drowsyBaseId = 8000;
 
   /// Ids scheduled elsewhere that the planner must not collide with.
   static const List<int> reservedIds = [3000, 6000];
 
   /// Commute home before the recovery guide makes sense to read.
   static const Duration recoveryDelay = Duration(minutes: 30);
+
+  /// When the drowsy alert fires, in minutes after the shift end — it is
+  /// for the drive, so never before leaving. The default skips the end time
+  /// itself, where the watch already says "근무 종료".
+  static const List<int> drowsyOffsetOptions = [0, 10, 20, 30];
+  static const int defaultDrowsyOffset = 10;
+
+  /// The recovery guide never lands before (or on top of) the drowsy alert.
+  static const Duration _recoveryAfterDrowsy = Duration(minutes: 10);
+
+  static String drowsyOffsetLabel(int minutes) =>
+      minutes <= 0 ? '근무 끝날 때' : '근무 끝나고 $minutes분 뒤';
+
+  /// Sleep before a shift counts as on record only once the shift is this
+  /// close; earlier, the pre-shift nap may simply not have happened yet.
+  static const Duration _sleepSettled = Duration(hours: 2);
+
+  /// Awake this long, reaction times drop to roughly a 0.05% blood alcohol
+  /// level (Williamson & Feyer, 2000).
+  static const double _awakeLimitHours = 17;
+
+  /// Under this much sleep in a day, crash risk climbs steeply (AAA
+  /// Foundation, 2016).
+  static const double _shortSleepHours = 5;
 
   /// Sleep + prep window subtracted from a shift start to get bedtime.
   static const Duration _sleepWindow = Duration(hours: 8);
@@ -84,6 +138,7 @@ class NotificationPlanner {
           preShiftBaseId + i,
           caffeineBaseId + i,
           recoveryBaseId + i,
+          drowsyBaseId + i,
         ],
       ];
 
@@ -97,7 +152,10 @@ class NotificationPlanner {
     bool shiftEnabled = true,
     bool sleepEnabled = true,
     bool recoveryEnabled = true,
+    bool drowsyEnabled = true,
+    int drowsyOffsetMinutes = defaultDrowsyOffset,
     int minutesBefore = 60,
+    List<SleepSpan> sleep = const [],
   }) {
     final today = DateTime(now.year, now.month, now.day);
     final plan = <PlannedNotification>[];
@@ -199,7 +257,11 @@ class NotificationPlanner {
         if (start == null || end == null) continue;
         if (!end.isAfter(start)) end = end.add(const Duration(days: 1));
 
-        final remindAt = end.add(recoveryDelay);
+        var remindAt = end.add(recoveryDelay);
+        final drowsyAt = end.add(Duration(minutes: drowsyOffsetMinutes));
+        if (drowsyEnabled && !remindAt.isAfter(drowsyAt)) {
+          remindAt = drowsyAt.add(_recoveryAfterDrowsy);
+        }
         if (!remindAt.isAfter(now)) continue;
 
         final endDay = DateTime(end.year, end.month, end.day);
@@ -216,8 +278,124 @@ class NotificationPlanner {
       }
     }
 
+    if (drowsyEnabled) {
+      // From yesterday, like the recovery guide: last night's shift ends this
+      // morning.
+      int slot = 0;
+      for (int i = -1; i < lookaheadDays && slot < slots; i++) {
+        final date = today.add(Duration(days: i));
+        final shift = shiftFor(date);
+        if (shift == null || shift.type != AppConstants.shiftNight) continue;
+
+        final start = _atTime(date, shift.startTime);
+        var end = _atTime(date, shift.endTime);
+        if (start == null || end == null) continue;
+        if (!end.isAfter(start)) end = end.add(const Duration(days: 1));
+
+        final remindAt = end.add(Duration(minutes: drowsyOffsetMinutes));
+        if (!remindAt.isAfter(now)) continue;
+
+        int nightInRow = 1;
+        while (nightInRow < 7 &&
+            shiftFor(date.subtract(Duration(days: nightInRow)))?.type ==
+                AppConstants.shiftNight) {
+          nightInRow++;
+        }
+
+        final risk = drowsyRisk(
+          now: now,
+          shiftStart: start,
+          shiftEnd: end,
+          nightInRow: nightInRow,
+          sleep: sleep,
+        );
+        plan.add(PlannedNotification(
+          id: drowsyBaseId + slot,
+          kind: NotificationKind.drowsyCommute,
+          time: remindAt,
+          title: risk.level == DrowsyLevel.high ? '퇴근길 졸음 위험이 높아요' : '퇴근길 졸음 체크',
+          body: drowsyBody(risk),
+        ));
+        slot++;
+      }
+    }
+
     plan.sort((a, b) => a.time.compareTo(b.time));
     return plan;
+  }
+
+  /// Drowsiness for the drive home after a shift from [shiftStart] to
+  /// [shiftEnd], judged from [sleep] when the pre-shift sleep is settled.
+  static DrowsyRisk drowsyRisk({
+    required DateTime now,
+    required DateTime shiftStart,
+    required DateTime shiftEnd,
+    required int nightInRow,
+    required List<SleepSpan> sleep,
+  }) {
+    final shiftHours = shiftEnd.difference(shiftStart).inMinutes / 60.0;
+
+    double? hoursAwake;
+    double? sleepLast24h;
+    if (!now.isBefore(shiftStart.subtract(_sleepSettled))) {
+      final dayStart = shiftEnd.subtract(const Duration(hours: 24));
+      int minutes = 0;
+      DateTime? lastWake;
+      for (final s in sleep) {
+        final from = s.start.isAfter(dayStart) ? s.start : dayStart;
+        final to = s.end.isBefore(shiftEnd) ? s.end : shiftEnd;
+        if (to.isAfter(from)) minutes += to.difference(from).inMinutes;
+        if (!s.end.isAfter(shiftEnd) &&
+            (lastWake == null || s.end.isAfter(lastWake))) {
+          lastWake = s.end;
+        }
+      }
+      // Nothing recorded around this shift at all means no data, not "no
+      // sleep": the user may simply not track it.
+      final anyNearby = sleep.any((s) =>
+          s.end.isAfter(shiftEnd.subtract(const Duration(hours: 36))) &&
+          s.start.isBefore(shiftEnd));
+      if (anyNearby) {
+        sleepLast24h = minutes / 60.0;
+        if (lastWake != null) {
+          hoursAwake = shiftEnd.difference(lastWake).inMinutes / 60.0;
+        }
+      }
+    }
+
+    final high = (hoursAwake != null && hoursAwake >= _awakeLimitHours) ||
+        (sleepLast24h != null && sleepLast24h < _shortSleepHours);
+    return DrowsyRisk(
+      level: high ? DrowsyLevel.high : DrowsyLevel.caution,
+      hoursAwake: hoursAwake,
+      sleepLast24h: sleepLast24h,
+      nightInRow: nightInRow,
+      shiftHours: shiftHours,
+    );
+  }
+
+  static String drowsyBody(DrowsyRisk risk) {
+    if (risk.level == DrowsyLevel.high) {
+      final facts = <String>[
+        if (risk.sleepLast24h != null)
+          '최근 24시간 수면 ${_hours(risk.sleepLast24h!)}',
+        if (risk.hoursAwake != null) '깨어 있은 지 ${_hours(risk.hoursAwake!)}째',
+      ];
+      return '${facts.join(', ')}예요. 운전은 15~20분 눈을 붙인 뒤에 하거나 '
+          '대중교통·카풀을 이용하세요.';
+    }
+    final context = [
+      if (risk.nightInRow >= 2) '야간 ${risk.nightInRow}일째라 피로가 쌓였어요.',
+      if (risk.shiftHours >= 12) '12시간 근무를 마쳤어요.',
+    ].join(' ');
+    return '${context.isEmpty ? '' : '$context '}밤샘 근무 직후엔 반응이 느려져요. '
+        '졸리면 바로 운전하지 말고 15~20분 쉬었다 출발하세요.';
+  }
+
+  /// "3시간", "3.5시간" — half-hour steps read better than decimals.
+  static String _hours(double h) {
+    final halves = (h * 2).round();
+    return halves.isEven ? '${halves ~/ 2}시간' : '${halves / 2}시간';
   }
 
   /// The first shift starting after [end] within the next two days, as its
@@ -335,6 +513,8 @@ extension NotificationKindLabel on NotificationKind {
         return '야간근무 준비';
       case NotificationKind.recovery:
         return '회복 가이드';
+      case NotificationKind.drowsyCommute:
+        return '퇴근 졸음 체크';
     }
   }
 }

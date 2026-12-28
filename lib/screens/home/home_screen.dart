@@ -8,12 +8,10 @@ import '../../services/energy_estimator.dart';
 import '../../providers/sleep_provider.dart';
 import '../../providers/health_provider.dart';
 import '../../providers/energy_provider.dart';
-import '../../providers/salary_provider.dart';
 import '../../utils/helpers.dart';
 import '../../utils/constants.dart';
 import '../../widgets/shift_card.dart';
 import '../../widgets/health_tip_card.dart';
-import '../../widgets/salary_summary_card.dart';
 import '../../providers/health_sync_provider.dart';
 import '../../providers/tab_provider.dart';
 import '../../services/notification_service.dart';
@@ -60,10 +58,6 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
       await ref.read(sleepProvider.notifier).loadRecords();
       await ref.read(energyProvider.notifier).loadRecords();
       await ref.read(healthProvider.notifier).refreshHealthData();
-      await ref.read(salaryProvider.notifier).loadSettings();
-      await ref
-          .read(salaryProvider.notifier)
-          .calculateForMonth(now.year, now.month);
 
       if (full) {
         // Reschedule all schedule-dependent notifications (shift reminders +
@@ -107,7 +101,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     // MainShell keeps this screen alive inside an IndexedStack, so initState
     // runs exactly once. Without this the dashboard kept showing whatever was
     // loaded at launch — steps walked during the day, shifts edited on the
-    // calendar and the salary card all stayed frozen until a pull-to-refresh.
+    // on the calendar all stayed frozen until a pull-to-refresh.
     ref.listen<int>(tabIndexProvider, (previous, next) {
       if (next == AppTab.home && previous != next) {
         _loadData(full: false, syncThrottle: const Duration(minutes: 2));
@@ -120,7 +114,6 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     final energy = ref.watch(energyProvider);
     final healthSync = ref.watch(healthSyncProvider);
     final todayShift = schedule.todayShift;
-    final now = DateTime.now();
 
     // Energy: use actual or estimate from sleep
     final hasEnergyToday = energy.todayAverageEnergy > 0;
@@ -135,9 +128,6 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     // Data-driven tips only (priority ≤ 1), max 2
     final dataTips =
         health.currentTips.where((t) => t.priority <= 1).take(2).toList();
-
-    // Show salary card only after 20th of month
-    final showSalary = now.day >= 20;
 
     return Scaffold(
       body: SafeArea(
@@ -162,7 +152,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                       ),
                       const SizedBox(height: 4),
                       Text(
-                        'Change',
+                        AppConstants.appName,
                         style: TextStyle(
                           color: AppTheme.textPrimary,
                           fontSize: 28,
@@ -430,15 +420,6 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                   ),
                 ),
               ),
-
-              // Salary Summary Card (only near month-end)
-              if (showSalary)
-                const SliverToBoxAdapter(
-                  child: Padding(
-                    padding: EdgeInsets.symmetric(horizontal: 20, vertical: 8),
-                    child: SalarySummaryCard(),
-                  ),
-                ),
 
               // Data-driven Health Tips (max 2, priority ≤ 1)
               if (dataTips.isNotEmpty)

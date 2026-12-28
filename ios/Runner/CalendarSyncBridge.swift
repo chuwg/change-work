@@ -2,7 +2,7 @@ import EventKit
 import Flutter
 import Foundation
 
-/// Mirrors the shift schedule into a dedicated "Change 근무" calendar.
+/// Mirrors the shift schedule into a dedicated "교대리듬 근무" calendar.
 ///
 /// Everything goes into a calendar this app owns, never the user's own ones:
 /// a sync can then simply clear its window and rewrite it, with no risk of
@@ -14,7 +14,10 @@ final class CalendarSyncBridge: NSObject {
 
     private static let channelName = "com.change.app/calendar"
     private static let calendarIdKey = "change_calendar_identifier"
-    private static let calendarTitle = "Change 근무"
+    private static let calendarTitle = "교대리듬 근무"
+    /// Calendars created before the app was renamed. Only an untouched
+    /// default title is migrated, so a name the user chose is kept.
+    private static let legacyCalendarTitles: Set<String> = ["Change 근무"]
 
     private let store = EKEventStore()
 
@@ -83,6 +86,10 @@ final class CalendarSyncBridge: NSObject {
         let defaults = UserDefaults.standard
         if let id = defaults.string(forKey: Self.calendarIdKey),
            let calendar = store.calendar(withIdentifier: id) {
+            if Self.legacyCalendarTitles.contains(calendar.title) {
+                calendar.title = Self.calendarTitle
+                try? store.saveCalendar(calendar, commit: true)
+            }
             return calendar
         }
         guard create else { return nil }

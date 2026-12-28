@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../models/user_profile.dart';
 import '../services/health_data_service.dart';
+import '../services/notification_scheduler.dart';
 import '../services/database_service.dart';
 import '../services/widget_service.dart';
 import '../services/watch_connectivity_service.dart';
@@ -164,6 +165,10 @@ class HealthSyncNotifier extends StateNotifier<HealthSyncState> {
 
       // Reload sleep records in sleep provider
       ref.read(sleepProvider.notifier).loadRecords();
+      // The drowsy-commute alert is worded from the sleep just imported; the
+      // reschedule on resume runs before this sync finishes.
+      await NotificationScheduler.rescheduleForSchedule(
+          ref.read(scheduleProvider));
     } catch (_) {
       state = state.copyWith(isSyncing: false);
     }

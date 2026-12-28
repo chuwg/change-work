@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../models/shift.dart';
 import '../config/theme.dart';
 import '../utils/helpers.dart';
+import '../utils/constants.dart';
 
 class ExportCalendarWidget extends StatelessWidget {
   final int year;
@@ -227,7 +228,7 @@ class ExportCalendarWidget extends StatelessWidget {
   Widget _buildBranding() {
     return Center(
       child: Text(
-        'Change — 스마트 교대근무 관리',
+        '${AppConstants.appName} — 스마트 교대근무 관리',
         style: TextStyle(
           color: AppTheme.textTertiary.withValues(alpha: 0.6),
           fontSize: 18,

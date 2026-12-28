@@ -7,6 +7,7 @@ import '../../providers/schedule_provider.dart';
 import '../../providers/health_sync_provider.dart';
 import '../../utils/helpers.dart';
 import '../../widgets/sleep_chart.dart';
+import '../../utils/constants.dart';
 
 class SleepTrackerScreen extends ConsumerStatefulWidget {
   const SleepTrackerScreen({super.key});
@@ -507,7 +508,7 @@ class _SleepTrackerScreenState extends ConsumerState<SleepTrackerScreen> {
         await ref.read(healthSyncProvider.notifier).toggleSync(true);
     if (!granted && context.mounted) {
       final settingsName =
-          Platform.isIOS ? '설정 > 건강 > Change' : '설정 > Health Connect';
+          Platform.isIOS ? '설정 > 건강 > ${AppConstants.appName}' : '설정 > Health Connect';
       showDialog(
         context: context,
         builder: (context) => AlertDialog(

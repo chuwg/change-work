@@ -32,8 +32,9 @@ class NotificationScheduler {
     final missing = <DateTime>[];
 
     // From yesterday: a night shift that started yesterday ends this morning,
-    // and its recovery guide is still ahead.
-    for (int i = -1; i <= NotificationPlanner.lookaheadDays; i++) {
+    // and its recovery guide is still ahead. Two more days back let the
+    // drowsiness alert count how many nights in a row that one was.
+    for (int i = -3; i <= NotificationPlanner.lookaheadDays; i++) {
       final date = today.add(Duration(days: i));
       final key = DateTime(date.year, date.month, date.day);
       final shift = schedule.getShiftForDate(key);
@@ -64,6 +65,7 @@ class NotificationScheduler {
     final now = DateTime.now();
     final today = DateTime(now.year, now.month, now.day);
     final window = await _resolveWindow(schedule, today);
+    final sleep = await _recentSleep(today);
 
     return NotificationPlanner.build(
       now: now,
@@ -71,8 +73,26 @@ class NotificationScheduler {
       shiftEnabled: prefs.getBool(AppConstants.shiftReminderKey) ?? true,
       sleepEnabled: prefs.getBool(AppConstants.sleepReminderKey) ?? true,
       recoveryEnabled: prefs.getBool(AppConstants.recoveryGuideKey) ?? true,
+      drowsyEnabled: prefs.getBool(AppConstants.drowsyAlertKey) ?? true,
+      drowsyOffsetMinutes: prefs.getInt(AppConstants.drowsyOffsetKey) ??
+          NotificationPlanner.defaultDrowsyOffset,
       minutesBefore: prefs.getInt(AppConstants.reminderMinutesKey) ?? 60,
+      sleep: sleep,
     );
+  }
+
+  /// Sleep filed under the last two days through tomorrow — enough to cover
+  /// the 24h before any night shift ending this morning or the next.
+  static Future<List<SleepSpan>> _recentSleep(DateTime today) async {
+    try {
+      final records = await DatabaseService.instance.getSleepRecords(
+        startDate: today.subtract(const Duration(days: 2)),
+        endDate: today.add(const Duration(days: 2)),
+      );
+      return [for (final r in records) (start: r.bedTime, end: r.wakeTime)];
+    } catch (_) {
+      return const [];
+    }
   }
 
   static Future<void> rescheduleForSchedule(ScheduleState schedule) async {

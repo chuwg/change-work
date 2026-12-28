@@ -340,6 +340,187 @@ void main() {
     });
   });
 
+  group('drowsy commute alert', () {
+    // Night shift 22:00 on Sep 5 → ends 06:00 on Sep 6.
+    final shiftStart = DateTime(2026, 9, 5, 22, 0);
+    final shiftEnd = DateTime(2026, 9, 6, 6, 0);
+    SleepSpan span(DateTime start, DateTime end) => (start: start, end: end);
+
+    test('fires 10 minutes after a night shift ends by default', () {
+      final now = DateTime(2026, 9, 5, 8, 0);
+      final plan = NotificationPlanner.build(
+        now: now,
+        shiftFor: scheduleOf(now, {0: AppConstants.shiftNight}),
+      );
+
+      final alert = firstOfKind(plan, NotificationKind.drowsyCommute)!;
+      expect(alert.time, DateTime(2026, 9, 6, 6, 10));
+      expect(alert.id, NotificationPlanner.drowsyBaseId);
+      // Days ahead of the shift the nap has not happened yet: no claims
+      // about hours slept, just the general warning.
+      expect(alert.title, '퇴근길 졸음 체크');
+      expect(alert.body, isNot(contains('수면')));
+    });
+
+    test('day and evening shifts get none', () {
+      final now = DateTime(2026, 9, 5, 0, 30);
+      final plan = NotificationPlanner.build(
+        now: now,
+        shiftFor: scheduleOf(now, {
+          0: AppConstants.shiftDay,
+          1: AppConstants.shiftEvening,
+          2: AppConstants.shiftOff,
+        }),
+      );
+      expect(ofKind(plan, NotificationKind.drowsyCommute), isEmpty);
+    });
+
+    test("covers last night's shift until its alert time passes", () {
+      final shifts = {-1: AppConstants.shiftNight};
+      // After the shift ended but before the alert: still ahead.
+      final before = DateTime(2026, 9, 6, 6, 5);
+      final after = DateTime(2026, 9, 6, 6, 15);
+
+      final early = NotificationPlanner.build(
+          now: before, shiftFor: scheduleOf(before, shifts));
+      expect(firstOfKind(early, NotificationKind.drowsyCommute)!.time,
+          DateTime(2026, 9, 6, 6, 10));
+
+      final late = NotificationPlanner.build(
+          now: after, shiftFor: scheduleOf(after, shifts));
+      expect(ofKind(late, NotificationKind.drowsyCommute), isEmpty);
+    });
+
+    test('the chosen offset moves it; the recovery guide stays after it', () {
+      final now = DateTime(2026, 9, 5, 8, 0);
+      DateTime timeOf(int offset, NotificationKind kind, {bool on = true}) =>
+          firstOfKind(
+                  NotificationPlanner.build(
+                    now: now,
+                    shiftFor: scheduleOf(now, {0: AppConstants.shiftNight}),
+                    drowsyEnabled: on,
+                    drowsyOffsetMinutes: offset,
+                  ),
+                  kind)!
+              .time;
+
+      expect(timeOf(0, NotificationKind.drowsyCommute),
+          DateTime(2026, 9, 6, 6, 0));
+      expect(timeOf(0, NotificationKind.recovery), DateTime(2026, 9, 6, 6, 30));
+      expect(timeOf(20, NotificationKind.recovery), DateTime(2026, 9, 6, 6, 30));
+      // 30 would collide with the recovery guide, so the guide moves back.
+      expect(timeOf(30, NotificationKind.drowsyCommute),
+          DateTime(2026, 9, 6, 6, 30));
+      expect(timeOf(30, NotificationKind.recovery), DateTime(2026, 9, 6, 6, 40));
+      expect(timeOf(30, NotificationKind.recovery, on: false),
+          DateTime(2026, 9, 6, 6, 30));
+    });
+
+    test('offset labels', () {
+      expect(NotificationPlanner.drowsyOffsetLabel(0), '근무 끝날 때');
+      expect(NotificationPlanner.drowsyOffsetLabel(20), '근무 끝나고 20분 뒤');
+      expect(NotificationPlanner.drowsyOffsetOptions,
+          contains(NotificationPlanner.defaultDrowsyOffset));
+      expect(NotificationPlanner.drowsyOffsetOptions.every((m) => m >= 0),
+          isTrue, reason: '퇴근 전 알림은 두지 않는다');
+    });
+
+    test('drowsyEnabled: false drops it and nothing else', () {
+      final now = DateTime(2026, 9, 5, 8, 0);
+      final plan = NotificationPlanner.build(
+        now: now,
+        shiftFor: scheduleOf(now, {0: AppConstants.shiftNight}),
+        drowsyEnabled: false,
+      );
+      expect(ofKind(plan, NotificationKind.drowsyCommute), isEmpty);
+      expect(ofKind(plan, NotificationKind.recovery), isNotEmpty);
+    });
+
+    test('no nap after a normal night: high, with the numbers', () {
+      final risk = NotificationPlanner.drowsyRisk(
+        now: DateTime(2026, 9, 5, 23, 0),
+        shiftStart: shiftStart,
+        shiftEnd: shiftEnd,
+        nightInRow: 1,
+        sleep: [span(DateTime(2026, 9, 4, 23, 0), DateTime(2026, 9, 5, 7, 0))],
+      );
+
+      expect(risk.level, DrowsyLevel.high);
+      expect(risk.hoursAwake, 23);
+      // Only 06:00–07:00 of that sleep falls in the 24h before 06:00.
+      expect(risk.sleepLast24h, 1);
+      final body = NotificationPlanner.drowsyBody(risk);
+      expect(body, contains('최근 24시간 수면 1시간'));
+      expect(body, contains('깨어 있은 지 23시간째'));
+    });
+
+    test('a full day sleep before the shift: only a caution', () {
+      final risk = NotificationPlanner.drowsyRisk(
+        now: DateTime(2026, 9, 5, 21, 0),
+        shiftStart: shiftStart,
+        shiftEnd: shiftEnd,
+        nightInRow: 2,
+        sleep: [span(DateTime(2026, 9, 5, 8, 0), DateTime(2026, 9, 5, 15, 30))],
+      );
+
+      expect(risk.level, DrowsyLevel.caution);
+      expect(risk.sleepLast24h, 7.5);
+      expect(NotificationPlanner.drowsyBody(risk), contains('야간 2일째'));
+    });
+
+    test('sleep is not judged before the pre-shift nap could have happened',
+        () {
+      final risk = NotificationPlanner.drowsyRisk(
+        now: DateTime(2026, 9, 5, 10, 0),
+        shiftStart: shiftStart,
+        shiftEnd: shiftEnd,
+        nightInRow: 1,
+        sleep: [span(DateTime(2026, 9, 4, 23, 0), DateTime(2026, 9, 5, 7, 0))],
+      );
+
+      expect(risk.level, DrowsyLevel.caution);
+      expect(risk.sleepLast24h, isNull);
+      expect(risk.hoursAwake, isNull);
+    });
+
+    test('no sleep on record at all is unknown, not zero', () {
+      final risk = NotificationPlanner.drowsyRisk(
+        now: DateTime(2026, 9, 5, 23, 0),
+        shiftStart: shiftStart,
+        shiftEnd: shiftEnd,
+        nightInRow: 1,
+        sleep: const [],
+      );
+      expect(risk.level, DrowsyLevel.caution);
+      expect(risk.sleepLast24h, isNull);
+    });
+
+    test('counts consecutive nights from the schedule', () {
+      final now = DateTime(2026, 9, 5, 23, 0);
+      final plan = NotificationPlanner.build(
+        now: now,
+        shiftFor: scheduleOf(now, {
+          -2: AppConstants.shiftNight,
+          -1: AppConstants.shiftNight,
+          0: AppConstants.shiftNight,
+        }),
+      );
+      expect(firstOfKind(plan, NotificationKind.drowsyCommute)!.body,
+          contains('야간 3일째'));
+    });
+
+    test('12-hour night shifts say so', () {
+      final risk = NotificationPlanner.drowsyRisk(
+        now: DateTime(2026, 9, 5, 10, 0),
+        shiftStart: DateTime(2026, 9, 5, 19, 0),
+        shiftEnd: DateTime(2026, 9, 6, 7, 0),
+        nightInRow: 1,
+        sleep: const [],
+      );
+      expect(NotificationPlanner.drowsyBody(risk), contains('12시간 근무'));
+    });
+  });
+
   group('plan invariants', () {
     test('planner ids never touch notifications scheduled elsewhere', () {
       // A collision here silently cancelled the weekly report on every

@@ -8,8 +8,6 @@ import '../screens/health/circadian_screen.dart';
 import '../screens/health/health_coach_screen.dart';
 import '../screens/settings/settings_screen.dart';
 import '../screens/onboarding/onboarding_screen.dart';
-import '../screens/salary/salary_screen.dart';
-import '../screens/salary/salary_settings_screen.dart';
 import '../screens/report/weekly_report_screen.dart';
 
 class AppRoutes {
@@ -24,8 +22,6 @@ class AppRoutes {
   static const String energyStats = '/energy-stats';
   static const String healthCoach = '/health-coach';
   static const String settings = '/settings';
-  static const String salary = '/salary';
-  static const String salarySettings = '/salary-settings';
   static const String weeklyReport = '/weekly-report';
 
   static Map<String, WidgetBuilder> get routes => {
@@ -38,8 +34,6 @@ class AppRoutes {
         circadian: (context) => const CircadianScreen(),
         healthCoach: (context) => const HealthCoachScreen(),
         settings: (context) => const SettingsScreen(),
-        salary: (context) => const SalaryScreen(),
-        salarySettings: (context) => const SalarySettingsScreen(),
         weeklyReport: (context) => const WeeklyReportScreen(),
       };
 }

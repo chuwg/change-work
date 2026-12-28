@@ -6,6 +6,7 @@ import '../../models/shift_pattern.dart';
 import '../../models/user_profile.dart';
 import '../../providers/schedule_provider.dart';
 import '../../services/database_service.dart';
+import '../../utils/constants.dart';
 
 class OnboardingScreen extends ConsumerStatefulWidget {
   final VoidCallback? onComplete;
@@ -170,7 +171,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
           ),
           const SizedBox(height: 32),
           Text(
-            'Change에 오신 걸 환영해요',
+            '${AppConstants.appName}에 오신 걸 환영해요',
             style: TextStyle(
               color: AppTheme.textPrimary,
               fontSize: 24,
@@ -197,7 +198,6 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
               _buildFeatureIcon(Icons.bedtime_rounded, '수면 트래킹'),
               _buildFeatureIcon(Icons.bolt_rounded, '에너지 추적'),
               _buildFeatureIcon(Icons.favorite_rounded, '건강 코치'),
-              _buildFeatureIcon(Icons.account_balance_wallet_rounded, '급여 계산'),
             ],
           ),
         ],
@@ -531,7 +531,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
           ),
           const SizedBox(height: 12),
           Text(
-            'Change가 당신의 교대근무 생활을\n더 건강하게 만들어 드리겠습니다',
+            '${AppConstants.appName}이 당신의 교대근무 생활을\n더 건강하게 만들어 드리겠습니다',
             textAlign: TextAlign.center,
             style: TextStyle(
               color: AppTheme.textSecondary,
@@ -567,12 +567,6 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
                   icon: Icons.psychology_rounded,
                   title: '건강 코치',
                   description: '근무 패턴에 맞는 맞춤 건강 가이드를 제공합니다',
-                ),
-                SizedBox(height: 16),
-                _FeatureRow(
-                  icon: Icons.account_balance_wallet_rounded,
-                  title: '급여 계산기',
-                  description: '근무 일정에 따른 예상 급여와 수당을 자동으로 계산합니다',
                 ),
               ],
             ),

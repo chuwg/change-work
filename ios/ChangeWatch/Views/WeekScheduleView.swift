@@ -17,7 +17,7 @@ struct WeekScheduleView: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
 
             if store.week.isEmpty {
-                Text("아이폰에서 Change 앱을 한 번 열어주세요")
+                Text("아이폰에서 교대리듬 앱을 한 번 열어주세요")
                     .font(.system(size: 12))
                     .foregroundColor(Color(white: 0.5))
                     .frame(maxWidth: .infinity, maxHeight: .infinity)

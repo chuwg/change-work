@@ -421,6 +421,8 @@ class _NotificationStatusScreenState
         return AppTheme.info;
       case NotificationKind.recovery:
         return AppTheme.success;
+      case NotificationKind.drowsyCommute:
+        return AppTheme.error;
     }
   }
 

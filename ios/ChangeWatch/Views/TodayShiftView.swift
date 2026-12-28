@@ -20,7 +20,7 @@ struct TodayShiftView: View {
                 emptyState(
                     icon: "iphone.gen3",
                     title: "아이폰과 동기화 전이에요",
-                    detail: "아이폰에서 Change 앱을 한 번 열어주세요"
+                    detail: "아이폰에서 교대리듬 앱을 한 번 열어주세요"
                 )
             }
         }

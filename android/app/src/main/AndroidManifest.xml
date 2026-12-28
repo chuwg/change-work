@@ -15,7 +15,7 @@
     <uses-permission android:name="android.permission.health.READ_HEART_RATE" />
 
     <application
-        android:label="Change"
+        android:label="교대리듬"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher">
         <activity
