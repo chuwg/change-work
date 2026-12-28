@@ -57,6 +57,7 @@
 - 변경 내역은 `CHANGELOG.md` 에 버전별로(추가/버그 수정/정리, 사용자가 읽는 문장). README의 옛 "수정 내역" 절은 더 쓰지 않는다.
 - 업로드 성공 ≠ 출시 — appStoreVersion 상태까지 확인한다.
 - 제출은 App Store Connect API(앱 ID 6759284358): 버전 생성 → whatsNew(ko) → 빌드 연결 → 스크린샷 → reviewSubmission. 심사 연락처 4개(이름·성·이메일·전화 `+82 10-…`)는 한 PATCH에 같이 보낸다.
+- Apple이 연령 등급 질문을 추가하면 제출이 409(`ageRatingDeclarations` 속성 누락)로 막힌다 — 앱에 위치·소셜·데이팅 기능이 없으니 해당 bool을 `false` 로 PATCH 한다(GET은 `appInfos/<id>/ageRatingDeclaration` 으로만 된다).
 - 워치 스크린샷 타입은 `APP_WATCH_SERIES_10`(416×496). iPhone·iPad 스크린샷은 새 버전에 자동 승계된다.
 - iPhone은 6.9" 사진이 `APP_IPHONE_67`, 6.3"(1206×2622)이 `APP_IPHONE_61` 세트 — 바꿀 땐 둘 다 교체한다(남겨 두면 그 크기엔 옛 사진이 뜬다). simctl 캡처는 알파 채널이 있어 `ffmpeg -pix_fmt rgb24` 로 빼고 올린다.
 - iCloud 프로비저닝은 `xcodebuild -allowProvisioningUpdates`(Xcode 계정)로 — ASC API 키로는 안 된다.
