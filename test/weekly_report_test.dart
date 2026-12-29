@@ -137,4 +137,23 @@ void main() {
       expect(stats.grade, 'A+');
     });
   });
+
+  group('report window and goal', () {
+    test('the last 7 days through today, across a month boundary', () {
+      final w = WeeklyStats.window(DateTime(2027, 1, 2, 21, 30));
+      expect(w.length, 7);
+      expect(w.first, DateTime(2026, 12, 27));
+      expect(w.last, DateTime(2027, 1, 2));
+    });
+
+    test('sleep debt and grade follow the sleep goal', () {
+      final days = [simpleDay(10, 7.5), simpleDay(11, 7.5)];
+      final seven = WeeklyStats.from(sleepDays: days, energy: []);
+      final eight =
+          WeeklyStats.from(sleepDays: days, energy: [], targetHours: 8);
+      expect(seven.sleepDebt, 0);
+      expect(eight.sleepDebt, closeTo(1.0, 0.01));
+      expect(eight.targetHours, 8);
+    });
+  });
 }

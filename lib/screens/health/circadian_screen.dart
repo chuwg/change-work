@@ -6,6 +6,9 @@ import '../../providers/health_provider.dart';
 import '../../providers/schedule_provider.dart';
 import '../../providers/sleep_provider.dart';
 import '../../services/ai_health_service.dart';
+import '../../services/shift_focus.dart';
+import '../../utils/constants.dart';
+import '../../utils/helpers.dart';
 
 class CircadianScreen extends ConsumerWidget {
   const CircadianScreen({super.key});
@@ -14,12 +17,14 @@ class CircadianScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final health = ref.watch(healthProvider);
     final schedule = ref.watch(scheduleProvider);
-    final shiftType = schedule.todayShift?.type ?? 'day';
     final healthService = AiHealthService();
 
-    // Use actual shift schedule from health state, fallback to default
-    final shiftSchedule =
-        health.currentSchedule ?? ShiftSchedule.defaultForType(shiftType);
+    // The shift being worked or prepared for (it may be tomorrow's or last
+    // night's), as worked out by the health provider.
+    final shiftSchedule = health.currentSchedule ??
+        ShiftSchedule.defaultForType(schedule.todayShift?.type ?? 'off');
+    final shiftType = shiftSchedule.type;
+    final focus = health.focus;
 
     final recommendedTimes = healthService.getRecommendedSleepTimes(
       shiftType: shiftType,
@@ -126,7 +131,7 @@ class CircadianScreen extends ConsumerWidget {
             const SizedBox(height: 16),
 
             // Sleep data summary
-            _buildSleepSummary(ref),
+            _buildSleepSummary(ref, health),
 
             const SizedBox(height: 16),
 
@@ -156,7 +161,7 @@ class CircadianScreen extends ConsumerWidget {
                           borderRadius: BorderRadius.circular(8),
                         ),
                         child: Text(
-                          '${shiftSchedule.startTimeStr}~${shiftSchedule.endTimeStr}',
+                          _focusLabel(focus, shiftSchedule),
                           style: TextStyle(
                             color: AppTheme.primary,
                             fontSize: 11,
@@ -177,7 +182,7 @@ class CircadianScreen extends ConsumerWidget {
                   const SizedBox(height: 16),
                   _buildTimeRow(
                     Icons.bedtime_rounded,
-                    '취침',
+                    shiftType == AppConstants.shiftNight ? '근무 전 수면' : '취침',
                     recommendedTimes['bedTime'] ?? '--:--',
                     AppTheme.shiftNight,
                   ),
@@ -188,15 +193,6 @@ class CircadianScreen extends ConsumerWidget {
                     recommendedTimes['wakeTime'] ?? '--:--',
                     AppTheme.shiftDay,
                   ),
-                  if (recommendedTimes.containsKey('napTime')) ...[
-                    const SizedBox(height: 12),
-                    _buildTimeRow(
-                      Icons.airline_seat_flat_rounded,
-                      '낮잠',
-                      recommendedTimes['napTime']!,
-                      AppTheme.primary,
-                    ),
-                  ],
                   const SizedBox(height: 12),
                   _buildTimeRow(
                     Icons.coffee_rounded,
@@ -244,11 +240,29 @@ class CircadianScreen extends ConsumerWidget {
     );
   }
 
-  Widget _buildSleepSummary(WidgetRef ref) {
+  /// "내일 주간 06:00~14:00" — the guide may describe tomorrow's shift.
+  String _focusLabel(ShiftFocus? focus, ShiftSchedule schedule) {
+    if (focus == null || !focus.isWork) return '휴무 리듬';
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    final diff = focus.date.difference(today).inDays;
+    final when = switch (diff) { -1 => '어제', 0 => '오늘', 1 => '내일', _ => '' };
+    return '$when ${AppHelpers.getShiftDisplayName(focus.type)} '
+        '${schedule.startTimeStr}~${schedule.endTimeStr}';
+  }
+
+  Widget _buildSleepSummary(WidgetRef ref, HealthState health) {
     final sleep = ref.watch(sleepProvider);
-    final avgHours = sleep.averageSleepHours;
-    final avgQuality = sleep.averageQuality;
-    final recordCount = sleep.last7Days.length;
+    // Per day and only the last 7 — the card used to average every record
+    // loaded (up to 90) and count naps as extra days.
+    final days = sleep.last7DaysByDay;
+    final recordCount = days.length;
+    final avgHours = recordCount == 0
+        ? 0.0
+        : days.fold<double>(0, (sum, d) => sum + d.totalHours) / recordCount;
+    final avgQuality = recordCount == 0
+        ? 0.0
+        : days.fold<int>(0, (sum, d) => sum + d.quality) / recordCount;
 
     if (recordCount == 0) {
       return Container(
@@ -295,7 +309,9 @@ class CircadianScreen extends ConsumerWidget {
                   Icons.schedule_rounded,
                   '평균 수면',
                   '${avgHours.toStringAsFixed(1)}시간',
-                  avgHours >= 7 ? AppTheme.success : AppTheme.warning,
+                  avgHours >= (health.currentSchedule?.sleepHours ?? 7) - 0.25
+                      ? AppTheme.success
+                      : AppTheme.warning,
                 ),
               ),
               const SizedBox(width: 12),

@@ -1,9 +1,13 @@
+import 'dart:math' as math;
+
+import '../models/daily_sleep.dart';
 import '../models/health_tip.dart';
 import '../models/sleep_record.dart';
 import '../models/energy_record.dart';
 import '../providers/health_provider.dart';
 import '../utils/constants.dart';
 import 'notification_plan.dart';
+import 'shift_focus.dart';
 
 /// Shift schedule with actual start/end times.
 class ShiftSchedule {
@@ -37,13 +41,17 @@ class ShiftSchedule {
   /// Recommended bedtime: shift start − sleep − 1h prep, but no later than
   /// 23:00 on a training day — the same rule as the bedtime notification.
   int get recommendedBedHour {
+    // Off days wind down at 23:00, like the off-day bedtime notification.
+    if (type == AppConstants.shiftOff) return 23;
     final window = sleepHours + 1;
     if (training && startHour >= window) return 23;
     return (startHour - window + 24) % 24;
   }
 
-  /// Recommended wake time: shift start - 1 hour.
-  int get recommendedWakeHour => (startHour - 1 + 24) % 24;
+  /// Recommended wake time: shift start - 1 hour (off: after a full sleep).
+  int get recommendedWakeHour => type == AppConstants.shiftOff
+      ? (23 + sleepHours) % 24
+      : (startHour - 1 + 24) % 24;
 
   /// Caffeine cutoff: recommended bedtime - 6 hours.
   int get caffeineCutoffHour => (recommendedBedHour - 6 + 24) % 24;
@@ -51,18 +59,12 @@ class ShiftSchedule {
   /// Last meal: recommended bedtime - 2 hours.
   int get lastMealHour => (recommendedBedHour - 2 + 24) % 24;
 
-  /// Nap time for night shift: shift start - 3h to start - 1.5h.
-  int get napStartHour => (startHour - 3 + 24) % 24;
-  int get napEndHour => (startHour - 1 + 24) % 24;
-
   String _formatHour(int h) => '${h.toString().padLeft(2, '0')}:00';
 
   String get recommendedBedTimeStr => _formatHour(recommendedBedHour);
   String get recommendedWakeTimeStr => _formatHour(recommendedWakeHour);
   String get caffeineCutoffStr => _formatHour(caffeineCutoffHour);
   String get lastMealStr => _formatHour(lastMealHour);
-  String get napTimeStr =>
-      '${_formatHour(napStartHour)}-${napEndHour.toString().padLeft(2, '0')}:30';
 
   /// The advice written for day shifts fits a training day too; only the
   /// hours differ, and those come from the real schedule.
@@ -127,6 +129,7 @@ class AiHealthService {
     List<EnergyRecord> recentEnergy = const [],
     int? todaySteps,
     double? lastHeartRate,
+    String? Function(DateTime day)? shiftTypeFor,
   }) {
     final sched = schedule ?? ShiftSchedule.defaultForType(currentShiftType);
     final tips = <HealthTip>[];
@@ -142,6 +145,7 @@ class AiHealthService {
       todaySteps: todaySteps,
       lastHeartRate: lastHeartRate,
       userAge: userAge,
+      shiftTypeFor: shiftTypeFor,
     ));
 
     // Time-aware contextual tips
@@ -168,10 +172,12 @@ class AiHealthService {
     int? todaySteps,
     double? lastHeartRate,
     int? userAge,
+    String? Function(DateTime day)? shiftTypeFor,
   }) {
     final tips = <HealthTip>[];
     final type = sched.type;
-    final targetHours = _targetSleepHours(userAge);
+    // The goal the user picked in settings, also used by the bedtime alert.
+    final targetHours = sched.sleepHours.toDouble();
 
     // --- Yesterday's sleep analysis ---
     if (yesterdaySleep != null) {
@@ -226,47 +232,41 @@ class AiHealthService {
     }
 
     // --- Weekly sleep trend ---
-    if (recentSleep.length >= 3) {
+    // Per day: a pre-shift nap is part of that day's sleep, not a short night.
+    final recentDays = DailySleep.groupByDay(recentSleep);
+    if (recentDays.length >= 3) {
       final avgHours =
-          recentSleep.fold<double>(0, (sum, r) => sum + r.durationHours) /
-              recentSleep.length;
-      final avgQuality = recentSleep.fold<int>(0, (sum, r) => sum + r.quality) /
-          recentSleep.length;
+          recentDays.fold<double>(0, (sum, d) => sum + d.totalHours) /
+              recentDays.length;
+      final avgQuality = recentDays.fold<int>(0, (sum, d) => sum + d.quality) /
+          recentDays.length;
 
-      // Check bed time consistency
-      final bedMinutes = recentSleep.map((r) {
-        var m = r.bedTime.hour * 60 + r.bedTime.minute;
-        if (m < 720) m += 1440; // normalize past-midnight times
-        return m;
-      }).toList();
-      final avgBedMin = bedMinutes.reduce((a, b) => a + b) / bedMinutes.length;
-      final variance = bedMinutes
-              .map((m) => (m - avgBedMin) * (m - avgBedMin))
-              .reduce((a, b) => a + b) /
-          bedMinutes.length;
-      final stdDev = _sqrt(variance);
+      // A rotating roster moves bedtime on purpose, so only nights before
+      // the same kind of shift are compared with each other.
+      final spread =
+          bedtimeSpreadMinutes(recentDays, shiftTypeFor ?? (_) => null);
 
-      if (stdDev > 90) {
-        // More than 1.5 hours variation
+      if (spread != null && spread > 90) {
         tips.add(HealthTip(
           id: 'insight_bed_irregular',
           category: AppConstants.tipSleep,
-          title: '취침 시간이 불규칙합니다',
+          title: '같은 근무인데 취침 시각이 들쭉날쭉해요',
           description:
-              '최근 ${recentSleep.length}일간 취침 시간 편차가 ${(stdDev / 60).toStringAsFixed(1)}시간입니다. '
-              '취침 시간이 매일 1시간 이상 차이나면 서카디안 리듬이 깨져 '
-              '피로감이 늘어납니다. 일정한 취침 시간을 유지해보세요.',
+              '같은 근무 전날끼리 비교해도 취침 시각이 평균 ${(spread / 60).toStringAsFixed(1)}시간씩 달라요. '
+              '근무가 같으면 취침도 같은 시각에 맞추면 리듬이 빨리 적응합니다.',
           shiftType: type,
-          timing: '${sched.recommendedBedTimeStr} 고정 취침 권장',
+          timing: '${sched.recommendedBedTimeStr} 취침 권장',
           priority: 0,
         ));
-      } else if (stdDev < 30 && avgHours >= targetHours - 0.5) {
+      } else if (spread != null &&
+          spread < 30 &&
+          avgHours >= targetHours - 0.5) {
         tips.add(HealthTip(
           id: 'insight_bed_consistent',
           category: AppConstants.tipSleep,
           title: '수면 패턴이 안정적입니다',
           description:
-              '최근 ${recentSleep.length}일간 평균 ${avgHours.toStringAsFixed(1)}시간, '
+              '최근 ${recentDays.length}일간 평균 ${avgHours.toStringAsFixed(1)}시간, '
               '품질 ${avgQuality.toStringAsFixed(1)}/5로 좋은 수면 패턴을 유지하고 있습니다. '
               '이 리듬을 유지하세요!',
           shiftType: type,
@@ -275,15 +275,15 @@ class AiHealthService {
       }
 
       // Sleep debt accumulation
-      if (avgHours < targetHours - 0.5 && recentSleep.length >= 5) {
-        final totalDebt = recentSleep.fold<double>(
-            0, (sum, r) => sum + (targetHours - r.durationHours).clamp(0, 24));
+      if (avgHours < targetHours - 0.5 && recentDays.length >= 5) {
+        final totalDebt = recentDays.fold<double>(
+            0, (sum, d) => sum + (targetHours - d.totalHours).clamp(0, 24));
         tips.add(HealthTip(
           id: 'insight_sleep_debt',
           category: AppConstants.tipSleep,
           title: '수면 부채 ${totalDebt.toStringAsFixed(1)}시간 누적',
           description:
-              '최근 ${recentSleep.length}일간 평균 ${avgHours.toStringAsFixed(1)}시간 수면으로 '
+              '최근 ${recentDays.length}일간 평균 ${avgHours.toStringAsFixed(1)}시간 수면으로 '
               '총 ${totalDebt.toStringAsFixed(1)}시간의 수면 부채가 쌓였습니다. '
               '휴무일에 1-2시간 더 자거나, 근무일에 30분씩 일찍 취침해 회복하세요.',
           shiftType: type,
@@ -532,13 +532,6 @@ class AiHealthService {
     return tips;
   }
 
-  double _targetSleepHours(int? age) {
-    if (age == null) return 7.0;
-    if (age <= 25) return 8.0;
-    if (age <= 64) return 7.0;
-    return 7.0; // 65+
-  }
-
   List<HealthTip> _getMealTips(ShiftSchedule sched, int currentHour) {
     final tips = <HealthTip>[];
     final type = sched.type;
@@ -697,13 +690,54 @@ class AiHealthService {
     return tips;
   }
 
-  /// Get current circadian phase based on actual shift schedule.
+  /// Phase at [now] for the shift the user is working or preparing for.
+  ///
+  /// Works on real date-times, not hours of the day: the old hour-only check
+  /// read tonight's 22:00–06:00 shift as "working" at 03:00 this morning.
+  CircadianPhase phaseAt({
+    required DateTime now,
+    required ShiftFocus focus,
+    required ShiftSchedule schedule,
+  }) {
+    if (!focus.isWork) {
+      return getCurrentCircadianPhase(
+          shiftType: AppConstants.shiftOff, schedule: schedule, now: now);
+    }
+    if (focus.inProgress(now)) return CircadianPhase.active;
+
+    final bed = NotificationPlanner.bedtimeFor(
+      shiftDate: focus.date,
+      shiftStart: focus.start,
+      type: focus.type,
+      sleepHours: schedule.sleepHours,
+    );
+    final wake = focus.start!.subtract(const Duration(hours: 1));
+    bool within(DateTime a, DateTime b) => !now.isBefore(a) && now.isBefore(b);
+
+    if (within(bed.subtract(const Duration(hours: 2)), bed)) {
+      return CircadianPhase.drowsy;
+    }
+    if (within(bed, bed.add(const Duration(hours: 2)))) {
+      return CircadianPhase.sleep;
+    }
+    if (within(bed.add(const Duration(hours: 2)),
+        wake.subtract(const Duration(hours: 1)))) {
+      return CircadianPhase.deepSleep;
+    }
+    if (within(wake.subtract(const Duration(hours: 1)), wake)) {
+      return CircadianPhase.waking;
+    }
+    return CircadianPhase.alert;
+  }
+
+  /// Hour-of-day phase for a schedule with no real dates (off days).
   CircadianPhase getCurrentCircadianPhase({
     required String shiftType,
     ShiftSchedule? schedule,
+    DateTime? now,
   }) {
     final sched = schedule ?? ShiftSchedule.defaultForType(shiftType);
-    final hour = DateTime.now().hour;
+    final hour = (now ?? DateTime.now()).hour;
     final bedH = sched.recommendedBedHour;
     final wakeH = sched.recommendedWakeHour;
 
@@ -739,46 +773,41 @@ class AiHealthService {
     return hour >= start || hour < end;
   }
 
+  /// 0–100: enough sleep against the user's goal, its quality, and whether
+  /// nights before the same kind of shift start at the same time.
+  ///
+  /// Counted per day (a nap is part of that day's sleep, not a short night)
+  /// and never compares bedtimes across shift types — a rotating roster moves
+  /// bedtime on purpose and used to be scored as an irregular sleeper.
   double calculateCircadianScore({
-    required String shiftType,
-    required List<SleepRecord> sleepRecords,
+    required List<DailySleep> sleepDays,
+    int goalHours = NotificationPlanner.defaultSleepHours,
+    String? Function(DateTime day)? shiftTypeFor,
   }) {
-    if (sleepRecords.isEmpty) return 50.0;
+    if (sleepDays.isEmpty) return 50.0;
 
     double score = 50.0;
 
     final avgHours =
-        sleepRecords.fold<double>(0, (sum, r) => sum + r.durationHours) /
-            sleepRecords.length;
-
-    if (avgHours >= 7 && avgHours <= 9) {
+        sleepDays.fold<double>(0, (sum, d) => sum + d.totalHours) /
+            sleepDays.length;
+    if (avgHours >= goalHours - 0.25 && avgHours <= goalHours + 2) {
       score += 20;
-    } else if (avgHours >= 6) {
+    } else if (avgHours >= goalHours - 1) {
       score += 10;
     } else {
       score -= 10;
     }
 
-    final avgQuality = sleepRecords.fold<int>(0, (sum, r) => sum + r.quality) /
-        sleepRecords.length;
+    final avgQuality =
+        sleepDays.fold<int>(0, (sum, d) => sum + d.quality) / sleepDays.length;
     score += (avgQuality - 3) * 10;
 
-    if (sleepRecords.length >= 3) {
-      final bedTimeMinutes = sleepRecords.map((r) {
-        var m = r.bedTime.hour * 60 + r.bedTime.minute;
-        if (m < 720) m += 1440; // normalize past-midnight times
-        return m;
-      }).toList();
-      final avgBedTime =
-          bedTimeMinutes.reduce((a, b) => a + b) / bedTimeMinutes.length;
-      final variance = bedTimeMinutes
-              .map((m) => (m - avgBedTime) * (m - avgBedTime))
-              .reduce((a, b) => a + b) /
-          bedTimeMinutes.length;
-
-      if (variance < 900) {
+    final spread = bedtimeSpreadMinutes(sleepDays, shiftTypeFor ?? (_) => null);
+    if (spread != null) {
+      if (spread < 30) {
         score += 15;
-      } else if (variance < 3600) {
+      } else if (spread < 60) {
         score += 5;
       } else {
         score -= 5;
@@ -786,6 +815,44 @@ class AiHealthService {
     }
 
     return score.clamp(0, 100);
+  }
+
+  /// Typical gap, in minutes, between a day's main bedtime and the usual
+  /// bedtime of other days in the same group ([groupFor], e.g. yesterday's
+  /// shift → today's). Null when no group has two days.
+  ///
+  /// Bedtimes are compared on a 24h circle so 23:30 and 00:30 are an hour
+  /// apart, not 23 hours.
+  static double? bedtimeSpreadMinutes(
+    List<DailySleep> days,
+    String? Function(DateTime day) groupFor,
+  ) {
+    final groups = <String, List<int>>{};
+    for (final d in days) {
+      final type = groupFor(d.date) ?? d.shiftType ?? '';
+      final bed = d.mainSession.bedTime;
+      groups.putIfAbsent(type, () => []).add(bed.hour * 60 + bed.minute);
+    }
+
+    double squares = 0;
+    int degrees = 0;
+    for (final minutes in groups.values) {
+      if (minutes.length < 2) continue;
+      double sinSum = 0, cosSum = 0;
+      for (final m in minutes) {
+        final a = m / 1440 * 2 * math.pi;
+        sinSum += math.sin(a);
+        cosSum += math.cos(a);
+      }
+      final mean = (math.atan2(sinSum, cosSum) / (2 * math.pi) * 1440) % 1440;
+      for (final m in minutes) {
+        final diff = ((m - mean + 720) % 1440) - 720;
+        squares += diff * diff;
+      }
+      degrees += minutes.length - 1;
+    }
+    if (degrees == 0) return null;
+    return math.sqrt(squares / degrees);
   }
 
   /// Get recommended sleep times based on actual shift schedule.
@@ -798,10 +865,6 @@ class AiHealthService {
       'bedTime': sched.recommendedBedTimeStr,
       'wakeTime': sched.recommendedWakeTimeStr,
     };
-
-    if (shiftType == AppConstants.shiftNight) {
-      result['napTime'] = sched.napTimeStr;
-    }
 
     return result;
   }
@@ -824,10 +887,11 @@ class AiHealthService {
         phase = CircadianPhase.deepSleep;
       } else if (_inHourRange(h, (wakeH - 1 + 24) % 24, wakeH)) {
         phase = CircadianPhase.waking;
+      } else if (sched.type != AppConstants.shiftOff &&
+          _inHourRange(h, sched.startHour, sched.endHour)) {
+        phase = CircadianPhase.active;
       } else if (_inHourRange(h, wakeH, (wakeH + 3) % 24)) {
         phase = CircadianPhase.alert;
-      } else if (_inHourRange(h, sched.startHour, sched.endHour)) {
-        phase = CircadianPhase.active;
       } else if (_inHourRange(h, (bedH - 2 + 24) % 24, bedH)) {
         phase = CircadianPhase.drowsy;
       } else {
@@ -851,14 +915,5 @@ class AiHealthService {
       return '${(steps / 1000).toStringAsFixed(1)}천';
     }
     return steps.toString();
-  }
-
-  static double _sqrt(double x) {
-    if (x <= 0) return 0;
-    double guess = x / 2;
-    for (int i = 0; i < 20; i++) {
-      guess = (guess + x / guess) / 2;
-    }
-    return guess;
   }
 }

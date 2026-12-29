@@ -4,6 +4,7 @@ import '../models/health_tip.dart';
 import '../services/ai_health_service.dart';
 import '../services/database_service.dart';
 import '../services/notification_plan.dart';
+import '../services/shift_focus.dart';
 import '../utils/constants.dart';
 import 'schedule_provider.dart';
 import 'sleep_provider.dart';
@@ -18,6 +19,10 @@ class HealthState {
   final bool isLoading;
   final ShiftSchedule? currentSchedule;
 
+  /// Which shift [currentSchedule] describes — today's, tomorrow's or last
+  /// night's — so the screens can say so.
+  final ShiftFocus? focus;
+
   const HealthState({
     this.currentTips = const [],
     this.currentPhase = CircadianPhase.alert,
@@ -25,6 +30,7 @@ class HealthState {
     this.circadianScore = 0.0,
     this.isLoading = false,
     this.currentSchedule,
+    this.focus,
   });
 
   HealthState copyWith({
@@ -34,6 +40,7 @@ class HealthState {
     double? circadianScore,
     bool? isLoading,
     ShiftSchedule? currentSchedule,
+    ShiftFocus? focus,
   }) {
     return HealthState(
       currentTips: currentTips ?? this.currentTips,
@@ -42,6 +49,7 @@ class HealthState {
       circadianScore: circadianScore ?? this.circadianScore,
       isLoading: isLoading ?? this.isLoading,
       currentSchedule: currentSchedule ?? this.currentSchedule,
+      focus: focus ?? this.focus,
     );
   }
 }
@@ -67,32 +75,50 @@ class HealthNotifier extends StateNotifier<HealthState> {
     final scheduleState = _ref.read(scheduleProvider);
     final sleepState = _ref.read(sleepProvider);
 
-    final todayShift = scheduleState.todayShift;
-    final shiftType = todayShift?.type ?? 'day';
-
-    // Always use the latest custom shift times from settings,
-    // not the stored shift times (which may be outdated).
     final prefs = await SharedPreferences.getInstance();
     final sleepHours = prefs.getInt(AppConstants.sleepHoursKey) ??
         NotificationPlanner.defaultSleepHours;
-    ShiftSchedule? schedule;
-    if (todayShift != null && shiftType != 'off') {
-      final latestTimes = await ScheduleNotifier.getShiftTimes(shiftType);
-      if (latestTimes != null &&
-          latestTimes['start'] != null &&
-          latestTimes['end'] != null) {
-        schedule = ShiftSchedule.fromTimeStrings(
-            shiftType, latestTimes['start']!, latestTimes['end']!,
-            sleepHours: sleepHours);
-      } else if (todayShift.startTime != null && todayShift.endTime != null) {
-        schedule = ShiftSchedule.fromTimeStrings(
-            shiftType, todayShift.startTime!, todayShift.endTime!,
-            sleepHours: sleepHours);
-      }
+
+    // Always use the latest custom shift times from settings, not the times
+    // stored on the shift (which may be outdated).
+    final customTimes = <String, ({String start, String end})?>{};
+    for (final type in AppConstants.shiftTypes) {
+      final t = await ScheduleNotifier.getShiftTimes(type);
+      customTimes[type] = (t?['start'] != null && t?['end'] != null)
+          ? (start: t!['start']!, end: t['end']!)
+          : null;
     }
-    // Always set one, so the coach follows the sleep goal on off days too and
-    // an off day does not keep yesterday's schedule (copyWith keeps non-null).
-    schedule ??= ShiftSchedule.defaultForType(shiftType, sleepHours: sleepHours);
+
+    final now = DateTime.now();
+    final focus = ShiftFocus.pick(
+      now: now,
+      shiftFor: scheduleState.getShiftForDate,
+      timesFor: (shift) =>
+          customTimes[shift.type] ??
+          (shift.startTime != null && shift.endTime != null
+              ? (start: shift.startTime!, end: shift.endTime!)
+              : null),
+      sleepHours: sleepHours,
+    );
+    final shiftType = focus.type;
+    String hhmm(DateTime t) =>
+        '${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}';
+    final schedule = focus.isWork
+        ? ShiftSchedule.fromTimeStrings(
+            shiftType, hhmm(focus.start!), hhmm(focus.end!),
+            sleepHours: sleepHours)
+        : ShiftSchedule.defaultForType(shiftType, sleepHours: sleepHours);
+    // A night is compared with nights in the same situation: the sleep after a
+    // night shift (07:00) and the sleep before a first night shift (23:00)
+    // both end on a "night" day but are different sleeps.
+    String? shiftTypeFor(DateTime day) {
+      final today = scheduleState.getShiftForDate(day)?.type;
+      if (today == null) return null;
+      final before = scheduleState
+          .getShiftForDate(day.subtract(const Duration(days: 1)))
+          ?.type;
+      return '${before ?? ''}>$today';
+    }
 
     // Get user profile for age-based recommendations
     final profile = await DatabaseService.instance.getUserProfile();
@@ -122,16 +148,19 @@ class HealthNotifier extends StateNotifier<HealthState> {
       recentEnergy: energyState.last7Days,
       todaySteps: healthSync.todaySteps,
       lastHeartRate: healthSync.lastHeartRate,
+      shiftTypeFor: shiftTypeFor,
     );
 
     // Calculate circadian phase with actual schedule
-    final phase = _healthService.getCurrentCircadianPhase(
-      shiftType: shiftType,
+    final phase = _healthService.phaseAt(
+      now: now,
+      focus: focus,
       schedule: schedule,
     );
     final score = _healthService.calculateCircadianScore(
-      shiftType: shiftType,
-      sleepRecords: sleepState.last7Days,
+      sleepDays: sleepState.last7DaysByDay,
+      goalHours: sleepHours,
+      shiftTypeFor: shiftTypeFor,
     );
 
     state = state.copyWith(
@@ -140,6 +169,7 @@ class HealthNotifier extends StateNotifier<HealthState> {
       circadianScore: score,
       isLoading: false,
       currentSchedule: schedule,
+      focus: focus,
     );
   }
 }

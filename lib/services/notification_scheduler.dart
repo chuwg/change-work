@@ -79,6 +79,8 @@ class NotificationScheduler {
       minutesBefore: prefs.getInt(AppConstants.reminderMinutesKey) ?? 60,
       sleepHours: prefs.getInt(AppConstants.sleepHoursKey) ??
           NotificationPlanner.defaultSleepHours,
+      bedtimeLeadMinutes: prefs.getInt(AppConstants.bedtimeLeadKey) ??
+          NotificationPlanner.defaultBedtimeLead,
       sleep: sleep,
     );
   }

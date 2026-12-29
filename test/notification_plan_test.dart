@@ -279,6 +279,64 @@ void main() {
     });
   });
 
+  group('bedtime reminder lead', () {
+    List<PlannedNotification> planWith(int lead,
+            {int hour = 8, int minute = 0}) =>
+        NotificationPlanner.build(
+          now: DateTime(2026, 9, 5, hour, minute),
+          shiftFor: scheduleOf(
+              DateTime(2026, 9, 5), {1: AppConstants.shiftDay}),
+          shiftEnabled: false,
+          bedtimeLeadMinutes: lead,
+        );
+    PlannedNotification bedtimeOf(List<PlannedNotification> plan) =>
+        ofKind(plan, NotificationKind.bedtime)
+            .firstWhere((p) => p.id == NotificationPlanner.bedtimeBaseId + 1);
+
+    test('default fires at the bedtime itself, as before', () {
+      final b = bedtimeOf(planWith(0));
+      expect(b.time, DateTime(2026, 9, 5, 22, 0));
+      expect(b.title, '취침 시간이에요');
+    });
+
+    test('a lead moves only the reminder, the target stays 22:00', () {
+      final b = bedtimeOf(planWith(30));
+      expect(b.time, DateTime(2026, 9, 5, 21, 30));
+      expect(b.title, '곧 취침 시간이에요');
+      expect(b.body, startsWith('22:00 취침 목표예요'));
+      final cutoff = ofKind(planWith(30), NotificationKind.caffeineCutoff)
+          .firstWhere((p) => p.id == NotificationPlanner.caffeineBaseId + 1);
+      expect(cutoff.time, DateTime(2026, 9, 5, 16, 0));
+    });
+
+    test('a night-shift nap says 낮잠', () {
+      final plan = NotificationPlanner.build(
+        now: DateTime(2026, 9, 5, 8, 0),
+        shiftFor:
+            scheduleOf(DateTime(2026, 9, 5), {0: AppConstants.shiftNight}),
+        shiftEnabled: false,
+        bedtimeLeadMinutes: 60,
+      );
+      final b = ofKind(plan, NotificationKind.bedtime).first;
+      expect(b.time, DateTime(2026, 9, 5, 13, 0));
+      expect(b.title, '곧 낮잠 시간이에요');
+    });
+
+    test('a reminder whose lead already passed is skipped', () {
+      // 21:45: bedtime 22:00 is ahead, but the 21:30 reminder is gone.
+      final plan = planWith(30, hour: 21, minute: 45).where((p) =>
+          p.kind == NotificationKind.bedtime &&
+          p.id == NotificationPlanner.bedtimeBaseId + 1);
+      expect(plan, isEmpty);
+    });
+
+    test('labels', () {
+      expect(NotificationPlanner.bedtimeLeadLabel(0), '취침 시각에');
+      expect(NotificationPlanner.bedtimeLeadLabel(30), '취침 30분 전');
+      expect(NotificationPlanner.bedtimeLeadLabel(60), '취침 1시간 전');
+    });
+  });
+
   group('training day', () {
     test('gets a departure reminder like a working shift', () {
       final now = DateTime(2026, 9, 5, 8, 0);

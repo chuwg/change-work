@@ -66,6 +66,7 @@ class AppConstants {
   static const String drowsyAlertKey = 'drowsy_alert';
   static const String drowsyOffsetKey = 'drowsy_offset_minutes';
   static const String sleepHoursKey = 'sleep_goal_hours';
+  static const String bedtimeLeadKey = 'bedtime_lead_minutes';
   static const String icloudBackupKey = 'icloud_backup_enabled';
   static const String motivationHourKey = 'motivation_hour';
   static const String motivationMinuteKey = 'motivation_minute';

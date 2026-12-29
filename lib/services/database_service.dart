@@ -359,15 +359,25 @@ class DatabaseService {
     // Sum each day first, then average the days. Averaging raw rows would
     // count a 90-minute nap as a full day of sleep and drag the figure down
     // for exactly the shift patterns that produce split sleep.
+    //
+    // The shift comes from the roster as it stands now, falling back to the
+    // type stamped on the record. The stamp is taken when the record is saved,
+    // so HealthKit nights synced before the roster was entered had none and
+    // the per-shift analysis stayed empty however much sleep was logged.
     final result = await db.rawQuery('''
       SELECT shift_type, AVG(day_hours) as avg_hours
       FROM (
-        SELECT shift_type, date,
-          SUM((julianday(wake_time) - julianday(bed_time)) * 24) as day_hours
-        FROM sleep_records
-        WHERE shift_type IS NOT NULL
-        GROUP BY shift_type, date
+        SELECT COALESCE(
+            (SELECT s.type FROM shifts s
+              WHERE substr(s.date, 1, 10) = substr(r.date, 1, 10)
+              ORDER BY s.created_at DESC LIMIT 1),
+            r.shift_type) as shift_type,
+          substr(r.date, 1, 10) as day,
+          SUM((julianday(r.wake_time) - julianday(r.bed_time)) * 24) as day_hours
+        FROM sleep_records r
+        GROUP BY day
       )
+      WHERE shift_type IS NOT NULL AND shift_type != ''
       GROUP BY shift_type
     ''');
 
@@ -434,9 +444,19 @@ class DatabaseService {
 
   Future<Map<String, double>> getAverageEnergyByShiftType() async {
     final db = await database;
+    // The stamp taken when the level was recorded wins (it knows a 03:00
+    // entry belongs to last night's shift); records without one fall back to
+    // the roster for that day instead of dropping out of the analysis.
     final result = await db.rawQuery('''
       SELECT shift_type, AVG(energy_level) as avg_energy
-      FROM energy_records
+      FROM (
+        SELECT COALESCE(NULLIF(r.shift_type, ''),
+            (SELECT s.type FROM shifts s
+              WHERE substr(s.date, 1, 10) = substr(r.date, 1, 10)
+              ORDER BY s.created_at DESC LIMIT 1)) as shift_type,
+          r.energy_level
+        FROM energy_records r
+      )
       WHERE shift_type IS NOT NULL
       GROUP BY shift_type
     ''');

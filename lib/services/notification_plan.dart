@@ -131,6 +131,16 @@ class NotificationPlanner {
   /// Getting ready after waking, on top of the sleep itself.
   static const Duration _prepTime = Duration(hours: 1);
 
+  /// How long before the target bedtime its reminder fires; chosen in settings.
+  static const List<int> bedtimeLeadOptions = [0, 15, 30, 60];
+  static const int defaultBedtimeLead = 0;
+
+  static String bedtimeLeadLabel(int minutes) => switch (minutes) {
+        0 => '취침 시각에',
+        60 => '취침 1시간 전',
+        _ => '취침 $minutes분 전',
+      };
+
   /// How long before bedtime caffeine should stop.
   static const Duration _caffeineWindow = Duration(hours: 6);
 
@@ -161,6 +171,7 @@ class NotificationPlanner {
     int drowsyOffsetMinutes = defaultDrowsyOffset,
     int minutesBefore = 60,
     int sleepHours = defaultSleepHours,
+    int bedtimeLeadMinutes = defaultBedtimeLead,
     List<SleepSpan> sleep = const [],
   }) {
     final today = DateTime(now.year, now.month, now.day);
@@ -217,14 +228,24 @@ class NotificationPlanner {
           // must not say "내일".
           final onShiftDay = _isSameDay(bedtime, shiftDate);
           final when = onShiftDay ? '오늘' : '내일';
+          final nap = type == AppConstants.shiftNight;
+          final remindAt =
+              bedtime.subtract(Duration(minutes: bedtimeLeadMinutes));
 
-          plan.add(PlannedNotification(
-            id: bedtimeBaseId + i,
-            kind: NotificationKind.bedtime,
-            time: bedtime,
-            title: type == AppConstants.shiftNight ? '낮잠 시간이에요' : '취침 시간이에요',
-            body: _bedtimeBody(type, when),
-          ));
+          if (remindAt.isAfter(now)) {
+            plan.add(PlannedNotification(
+              id: bedtimeBaseId + i,
+              kind: NotificationKind.bedtime,
+              time: remindAt,
+              title: bedtimeLeadMinutes == 0
+                  ? (nap ? '낮잠 시간이에요' : '취침 시간이에요')
+                  : (nap ? '곧 낮잠 시간이에요' : '곧 취침 시간이에요'),
+              body: bedtimeLeadMinutes == 0
+                  ? _bedtimeBody(type, when)
+                  : '${_hhmm(bedtime)} ${nap ? '낮잠' : '취침'} 목표예요. '
+                      '지금부터 조명과 화면을 줄이고 잠자리를 준비하세요',
+            ));
+          }
 
           final cutoff = bedtime.subtract(_caffeineWindow);
           if (cutoff.isAfter(now)) {

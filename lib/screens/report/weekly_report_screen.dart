@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:fl_chart/fl_chart.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import '../../config/theme.dart';
 import '../../providers/sleep_provider.dart';
 import '../../providers/energy_provider.dart';
@@ -12,25 +13,74 @@ import '../../providers/health_sync_provider.dart';
 import '../../utils/constants.dart';
 import '../../utils/helpers.dart';
 
-class WeeklyReportScreen extends ConsumerWidget {
+class WeeklyReportScreen extends ConsumerStatefulWidget {
   const WeeklyReportScreen({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<WeeklyReportScreen> createState() =>
+      _WeeklyReportScreenState();
+}
+
+class _WeeklyReportScreenState extends ConsumerState<WeeklyReportScreen> {
+  double _targetHours = WeeklyStats.defaultTargetHours;
+
+  @override
+  void initState() {
+    super.initState();
+    // Providers cannot change while the first frame is building.
+    WidgetsBinding.instance.addPostFrameCallback((_) => _load());
+  }
+
+  /// The shift cache only holds the months something already opened (home
+  /// loads this month and next), so early in a month the first days of the
+  /// window had no shift: counted as 휴무 and missing from the insights.
+  Future<void> _load() async {
+    final window = WeeklyStats.window(DateTime.now());
+    final months = {
+      for (final d in window) (d.year, d.month),
+    };
+    final schedule = ref.read(scheduleProvider.notifier);
+    for (final (year, month) in months) {
+      if (!mounted) return;
+      await schedule.loadShiftsForMonth(year, month);
+    }
+    if (!mounted) return;
+    await ref.read(sleepProvider.notifier).loadRecords();
+    if (!mounted) return;
+    await ref.read(energyProvider.notifier).loadRecords();
+    final prefs = await SharedPreferences.getInstance();
+    final goal = prefs.getInt(AppConstants.sleepHoursKey);
+    if (mounted && goal != null) {
+      setState(() => _targetHours = goal.toDouble());
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final sleep = ref.watch(sleepProvider);
     final energy = ref.watch(energyProvider);
     final schedule = ref.watch(scheduleProvider);
     final healthSync = ref.watch(healthSyncProvider);
 
+    final window = WeeklyStats.window(DateTime.now());
+    final weekStart = window.first;
+    bool inWindow(DateTime d) {
+      final day = DateTime(d.year, d.month, d.day);
+      return !day.isBefore(weekStart) && !day.isAfter(window.last);
+    }
+
     // Per *day*, not per record: sleep is stored one row per session and a
     // split-sleep day would otherwise count twice — including in the sleep
     // debt target, which told well-rested shift workers they were behind.
-    final weeklySleep = sleep.last7DaysByDay;
-    final weeklyEnergy = energy.last7Days;
+    final weeklySleep =
+        sleep.days.where((d) => inWindow(d.date)).toList();
+    final weeklyEnergy = energy.records.where((r) => inWindow(r.date)).toList()
+      ..sort((a, b) => a.timestamp.compareTo(b.timestamp));
 
     final stats = WeeklyStats.from(
       sleepDays: weeklySleep,
       energy: weeklyEnergy,
+      targetHours: _targetHours,
     );
     final avgSleepHours = stats.avgSleepHours;
     final avgSleepQuality = stats.avgSleepQuality;
@@ -39,14 +89,9 @@ class WeeklyReportScreen extends ConsumerWidget {
     final bestSleep = stats.bestSleepDay;
     final worstSleep = stats.worstSleepDay;
 
-    // Shift type counts this week
-    final now = DateTime.now();
-    final weekStart = DateTime(now.year, now.month, now.day)
-        .subtract(Duration(days: now.weekday - 1));
     int dayCount = 0, eveningCount = 0, nightCount = 0, offCount = 0;
     int trainingCount = 0;
-    for (int i = 0; i < 7; i++) {
-      final date = weekStart.add(Duration(days: i));
+    for (final date in window) {
       final shift = schedule.getShiftForDate(date);
       if (shift == null || shift.type == 'off') {
         offCount++;
@@ -60,6 +105,25 @@ class WeeklyReportScreen extends ConsumerWidget {
         trainingCount++;
       }
     }
+
+    // This week's energy per shift type — the all-time averages used to be
+    // shown here. A level keeps the shift stamped when it was recorded (a
+    // 03:00 entry belongs to last night's shift); unstamped ones use the
+    // roster for that day.
+    final energyGroups = <String, List<int>>{};
+    for (final r in weeklyEnergy) {
+      final type = (r.shiftType?.isNotEmpty ?? false)
+          ? r.shiftType!
+          : schedule.getShiftForDate(r.date)?.type;
+      if (type == null) continue;
+      energyGroups.putIfAbsent(type, () => []).add(r.energyLevel);
+    }
+    final energyByShift = {
+      for (final type in AppConstants.shiftTypes)
+        if (energyGroups[type] != null)
+          type: energyGroups[type]!.reduce((a, b) => a + b) /
+              energyGroups[type]!.length,
+    };
 
     return Scaffold(
       backgroundColor: AppTheme.bgDark,
@@ -164,7 +228,7 @@ class WeeklyReportScreen extends ConsumerWidget {
                         avgSleepHours > 0
                             ? '${avgSleepHours.toStringAsFixed(1)}시간'
                             : '--',
-                        avgSleepHours >= 7
+                        avgSleepHours >= _targetHours - 0.25
                             ? AppTheme.success
                             : AppTheme.warning,
                       ),
@@ -212,19 +276,10 @@ class WeeklyReportScreen extends ConsumerWidget {
                             sideTitles: SideTitles(
                               showTitles: true,
                               getTitlesWidget: (value, meta) {
-                                const days = [
-                                  '월',
-                                  '화',
-                                  '수',
-                                  '목',
-                                  '금',
-                                  '토',
-                                  '일'
-                                ];
                                 final idx = value.toInt();
                                 if (idx < 0 || idx >= 7) return const Text('');
                                 return Text(
-                                  days[idx],
+                                  _weekdayName(window[idx]),
                                   style: TextStyle(
                                     color: AppTheme.textTertiary,
                                     fontSize: 11,
@@ -296,7 +351,7 @@ class WeeklyReportScreen extends ConsumerWidget {
                     if (healthSync.syncEnabled)
                       Expanded(
                         child: _buildStatItem(
-                          '걸음 수',
+                          '오늘 걸음',
                           healthSync.todaySteps != null
                               ? '${_formatNumber(healthSync.todaySteps!)}'
                               : '--',
@@ -306,9 +361,9 @@ class WeeklyReportScreen extends ConsumerWidget {
                   ],
                 ),
                 // Shift-specific energy insight
-                if (energy.avgByShiftType.isNotEmpty) ...[
+                if (energyByShift.isNotEmpty) ...[
                   const Divider(color: Colors.white12, height: 24),
-                  ...energy.avgByShiftType.entries.map((e) {
+                  ...energyByShift.entries.map((e) {
                     final label = AppHelpers.getShiftLabel(e.key);
                     final color = AppHelpers.getShiftColor(e.key);
                     return Padding(

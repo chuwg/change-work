@@ -19,14 +19,28 @@ class WeeklyStats {
 
   final double avgEnergy;
 
-  /// Hours short of [targetHoursPerDay] across the days that have data.
+  /// Hours short of [targetHours] across the days that have data.
   /// Never negative: sleeping extra does not bank credit against a bad night.
   final double sleepDebt;
 
   final DailySleep? bestSleepDay;
   final DailySleep? worstSleepDay;
 
-  static const double targetHoursPerDay = 7.0;
+  /// The user's sleep goal per day (설정 → 목표 수면 시간).
+  final double targetHours;
+
+  static const double defaultTargetHours = 7.0;
+
+  /// The seven days the report covers: six days ago through today.
+  ///
+  /// One window for every number on the screen. The header and shift counts
+  /// used to be Monday–Sunday while sleep and energy were the last 7 days, so
+  /// on a Wednesday the "best night" could be a Friday missing from the chart.
+  /// On Sunday — when the weekly report notification fires — the two agree.
+  static List<DateTime> window(DateTime now) {
+    final today = DateTime(now.year, now.month, now.day);
+    return [for (int i = 6; i >= 0; i--) today.subtract(Duration(days: i))];
+  }
 
   const WeeklyStats({
     required this.sleepDays,
@@ -36,11 +50,13 @@ class WeeklyStats {
     required this.sleepDebt,
     required this.bestSleepDay,
     required this.worstSleepDay,
+    this.targetHours = defaultTargetHours,
   });
 
   factory WeeklyStats.from({
     required List<DailySleep> sleepDays,
     required List<EnergyRecord> energy,
+    double targetHours = defaultTargetHours,
   }) {
     if (sleepDays.isEmpty) {
       return WeeklyStats(
@@ -51,12 +67,13 @@ class WeeklyStats {
         sleepDebt: 0,
         bestSleepDay: null,
         worstSleepDay: null,
+        targetHours: targetHours,
       );
     }
 
     final totals = sleepDays.map((d) => d.totalHours).toList();
     final slept = totals.fold<double>(0, (sum, h) => sum + h);
-    final target = targetHoursPerDay * sleepDays.length;
+    final target = targetHours * sleepDays.length;
 
     final ranked = [...sleepDays]
       ..sort((a, b) => b.totalHours.compareTo(a.totalHours));
@@ -69,6 +86,7 @@ class WeeklyStats {
       sleepDebt: (target - slept).clamp(0.0, double.infinity),
       bestSleepDay: ranked.first,
       worstSleepDay: ranked.last,
+      targetHours: targetHours,
     );
   }
 
@@ -87,9 +105,9 @@ class WeeklyStats {
   String get grade {
     double score = 0;
 
-    if (avgSleepHours >= 7) {
+    if (avgSleepHours >= targetHours - 0.25) {
       score += 40;
-    } else if (avgSleepHours >= 6) {
+    } else if (avgSleepHours >= targetHours - 1) {
       score += 25;
     } else if (avgSleepHours > 0) {
       score += 10;

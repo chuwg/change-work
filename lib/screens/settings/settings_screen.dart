@@ -37,6 +37,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   bool _drowsyAlert = true;
   int _drowsyOffset = NotificationPlanner.defaultDrowsyOffset;
   int _sleepHours = NotificationPlanner.defaultSleepHours;
+  int _bedtimeLead = NotificationPlanner.defaultBedtimeLead;
   bool _motivationEnabled = false;
   bool _calendarSync = false;
   bool _calendarShowOff = true;
@@ -73,6 +74,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           NotificationPlanner.defaultDrowsyOffset;
       _sleepHours = prefs.getInt(AppConstants.sleepHoursKey) ??
           NotificationPlanner.defaultSleepHours;
+      _bedtimeLead = prefs.getInt(AppConstants.bedtimeLeadKey) ??
+          NotificationPlanner.defaultBedtimeLead;
       _motivationEnabled =
           prefs.getBool(AppConstants.motivationEnabledKey) ?? false;
       _calendarSync = prefs.getBool(AppConstants.calendarSyncKey) ?? false;
@@ -189,6 +192,43 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     await NotificationScheduler.rescheduleForSchedule(
         ref.read(scheduleProvider));
     await ref.read(healthProvider.notifier).refreshHealthData();
+  }
+
+  Future<void> _pickBedtimeLead() async {
+    final picked = await showDialog<int>(
+      context: context,
+      builder: (ctx) => SimpleDialog(
+        backgroundColor: AppTheme.surfaceDarkElevated,
+        title: Text('취침 알림 받을 때',
+            style: TextStyle(color: AppTheme.textPrimary)),
+        children: [
+          for (final m in NotificationPlanner.bedtimeLeadOptions)
+            SimpleDialogOption(
+              onPressed: () => Navigator.pop(ctx, m),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      NotificationPlanner.bedtimeLeadLabel(m),
+                      style: TextStyle(
+                          color: AppTheme.textPrimary, fontSize: 15),
+                    ),
+                  ),
+                  if (m == _bedtimeLead)
+                    Icon(Icons.check_rounded,
+                        color: AppTheme.primary, size: 20),
+                ],
+              ),
+            ),
+        ],
+      ),
+    );
+    if (picked == null || picked == _bedtimeLead) return;
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setInt(AppConstants.bedtimeLeadKey, picked);
+    setState(() => _bedtimeLead = picked);
+    await NotificationScheduler.rescheduleForSchedule(
+        ref.read(scheduleProvider));
   }
 
   Future<void> _pickCommuteMinutes() async {
@@ -592,6 +632,13 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                       label: '목표 수면 시간',
                       value: '$_sleepHours시간',
                       onTap: _pickSleepHours,
+                    ),
+                    const Divider(height: 1, indent: 56),
+                    _buildPickerRow(
+                      icon: Icons.alarm_rounded,
+                      label: '취침 알림',
+                      value: NotificationPlanner.bedtimeLeadLabel(_bedtimeLead),
+                      onTap: _pickBedtimeLead,
                     ),
                   ],
                   const Divider(height: 1, indent: 56),
