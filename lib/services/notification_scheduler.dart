@@ -77,6 +77,8 @@ class NotificationScheduler {
       drowsyOffsetMinutes: prefs.getInt(AppConstants.drowsyOffsetKey) ??
           NotificationPlanner.defaultDrowsyOffset,
       minutesBefore: prefs.getInt(AppConstants.reminderMinutesKey) ?? 60,
+      sleepHours: prefs.getInt(AppConstants.sleepHoursKey) ??
+          NotificationPlanner.defaultSleepHours,
       sleep: sleep,
     );
   }

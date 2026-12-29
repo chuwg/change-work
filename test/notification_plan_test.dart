@@ -234,6 +234,51 @@ void main() {
     });
   });
 
+  group('sleep goal setting', () {
+    DateTime bedFor(String type, int sleepHours) {
+      final now = DateTime(2026, 9, 5, 8, 0);
+      final plan = NotificationPlanner.build(
+        now: now,
+        shiftFor: scheduleOf(now, {1: type}),
+        shiftEnabled: false,
+        sleepHours: sleepHours,
+      );
+      return ofKind(plan, NotificationKind.bedtime)
+          .firstWhere((p) => p.id == NotificationPlanner.bedtimeBaseId + 1)
+          .time;
+    }
+
+    test('the default 7h keeps the old start − 8h timing', () {
+      expect(NotificationPlanner.defaultSleepHours, 7);
+      expect(bedFor(AppConstants.shiftDay, 7), DateTime(2026, 9, 5, 22, 0));
+    });
+
+    test('bedtime moves with the chosen sleep, caffeine follows', () {
+      expect(bedFor(AppConstants.shiftDay, 6), DateTime(2026, 9, 5, 23, 0));
+      expect(bedFor(AppConstants.shiftDay, 8), DateTime(2026, 9, 5, 21, 0));
+      expect(bedFor(AppConstants.shiftNight, 9), DateTime(2026, 9, 6, 12, 0));
+
+      final plan = NotificationPlanner.build(
+        now: DateTime(2026, 9, 5, 8, 0),
+        shiftFor: scheduleOf(DateTime(2026, 9, 5), {1: AppConstants.shiftDay}),
+        shiftEnabled: false,
+        sleepHours: 8,
+      );
+      final cutoff = ofKind(plan, NotificationKind.caffeineCutoff).firstWhere(
+          (p) => p.id == NotificationPlanner.caffeineBaseId + 1);
+      expect(cutoff.time, DateTime(2026, 9, 5, 15, 0));
+    });
+
+    test('training stays capped at 23:00 even with a short goal', () {
+      expect(bedFor(AppConstants.shiftTraining, 6), DateTime(2026, 9, 5, 23, 0));
+      expect(bedFor(AppConstants.shiftTraining, 9), DateTime(2026, 9, 5, 23, 0));
+    });
+
+    test('an off day stays at 23:00 whatever the goal', () {
+      expect(bedFor(AppConstants.shiftOff, 9), DateTime(2026, 9, 5, 23, 0));
+    });
+  });
+
   group('training day', () {
     test('gets a departure reminder like a working shift', () {
       final now = DateTime(2026, 9, 5, 8, 0);
@@ -248,7 +293,7 @@ void main() {
       expect(reminder.body, startsWith('교육 09:00 시작'));
     });
 
-    test('gets a bedtime from its 09:00 start, not the off-day default', () {
+    test('bedtime stays at 23:00 the evening before a 09:00 class', () {
       final now = DateTime(2026, 9, 5, 8, 0);
       final plan = NotificationPlanner.build(
         now: now,
@@ -258,8 +303,34 @@ void main() {
 
       final bedtime = ofKind(plan, NotificationKind.bedtime)
           .firstWhere((p) => p.id == NotificationPlanner.bedtimeBaseId + 1);
-      expect(bedtime.time, DateTime(2026, 9, 6, 1, 0));
-      expect(bedtime.body, contains('교육'));
+      expect(bedtime.time, DateTime(2026, 9, 5, 23, 0));
+      expect(bedtime.body, contains('내일 교육'));
+      final cutoff = ofKind(plan, NotificationKind.caffeineCutoff).firstWhere(
+          (p) => p.id == NotificationPlanner.caffeineBaseId + 1);
+      expect(cutoff.time, DateTime(2026, 9, 5, 17, 0));
+    });
+
+    test('an earlier class still gets start − 8h', () {
+      final shiftDate = DateTime(2026, 9, 6);
+      DateTime bed(int h, int m) => NotificationPlanner.bedtimeFor(
+            shiftDate: shiftDate,
+            shiftStart: DateTime(2026, 9, 6, h, m),
+            type: AppConstants.shiftTraining,
+          );
+      expect(bed(6, 30), DateTime(2026, 9, 5, 22, 30));
+      expect(bed(7, 0), DateTime(2026, 9, 5, 23, 0));
+      expect(bed(10, 0), DateTime(2026, 9, 5, 23, 0));
+    });
+
+    test('the 23:00 cap is for training only, not a 09:00 day shift', () {
+      expect(
+        NotificationPlanner.bedtimeFor(
+          shiftDate: DateTime(2026, 9, 6),
+          shiftStart: DateTime(2026, 9, 6, 9, 0),
+          type: AppConstants.shiftDay,
+        ),
+        DateTime(2026, 9, 6, 1, 0),
+      );
     });
 
     test('is never treated as a night shift', () {

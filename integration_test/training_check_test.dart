@@ -116,6 +116,8 @@ void main() {
     await idle(tester, seconds: 1);
     expect(find.text('09:00'), findsWidgets);
     expect(find.text('18:00'), findsWidgets);
+    expect(find.text('오후 근무'), findsOneWidget);
+    expect(find.text('저녁 근무'), findsNothing);
     await hold(tester, 'shift_times');
     await tester.pageBack();
     await idle(tester, seconds: 2);
@@ -131,6 +133,15 @@ void main() {
     await Scrollable.ensureVisible(tester.element(departure.first),
         alignment: 0.3);
     await idle(tester, seconds: 1);
+    // Tomorrow's 09:00 class: wind down at 23:00 tonight, caffeine off at 17:00.
+    expect(find.textContaining('목표 취침 23:00 기준'), findsWidgets);
+    expect(find.textContaining('목표 취침 01:00'), findsNothing);
+    final bedtime = find.textContaining('내일 교육, 지금 잠들면');
+    expect(bedtime, findsWidgets);
     await hold(tester, 'alerts');
+    await Scrollable.ensureVisible(tester.element(bedtime.first),
+        alignment: 0.5);
+    await idle(tester, seconds: 1);
+    await hold(tester, 'alerts_bedtime');
   });
 }

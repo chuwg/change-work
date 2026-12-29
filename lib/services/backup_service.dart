@@ -109,6 +109,7 @@ class BackupService {
     AppConstants.drowsyAlertKey,
     AppConstants.drowsyOffsetKey,
     AppConstants.calendarShowOffKey,
+    AppConstants.sleepHoursKey,
     AppConstants.motivationEnabledKey,
     AppConstants.motivationHourKey,
     AppConstants.motivationMinuteKey,

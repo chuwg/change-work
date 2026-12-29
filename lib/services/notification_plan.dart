@@ -124,8 +124,12 @@ class NotificationPlanner {
   /// Foundation, 2016).
   static const double _shortSleepHours = 5;
 
-  /// Sleep + prep window subtracted from a shift start to get bedtime.
-  static const Duration _sleepWindow = Duration(hours: 8);
+  /// How long the user wants to sleep before a shift; chosen in settings.
+  static const List<int> sleepHourOptions = [6, 7, 8, 9];
+  static const int defaultSleepHours = 7;
+
+  /// Getting ready after waking, on top of the sleep itself.
+  static const Duration _prepTime = Duration(hours: 1);
 
   /// How long before bedtime caffeine should stop.
   static const Duration _caffeineWindow = Duration(hours: 6);
@@ -156,6 +160,7 @@ class NotificationPlanner {
     bool drowsyEnabled = true,
     int drowsyOffsetMinutes = defaultDrowsyOffset,
     int minutesBefore = 60,
+    int sleepHours = defaultSleepHours,
     List<SleepSpan> sleep = const [],
   }) {
     final today = DateTime(now.year, now.month, now.day);
@@ -200,7 +205,12 @@ class NotificationPlanner {
             ? null
             : _atTime(shiftDate, shift?.startTime);
 
-        final bedtime = bedtimeFor(shiftDate: shiftDate, shiftStart: start);
+        final bedtime =
+            bedtimeFor(
+                shiftDate: shiftDate,
+                shiftStart: start,
+                type: type,
+                sleepHours: sleepHours);
 
         if (bedtime.isAfter(now)) {
           // A bedtime landing on the shift day itself (night/evening shifts)
@@ -444,18 +454,29 @@ class NotificationPlanner {
 
   /// Recommended bedtime for the shift on [shiftDate].
   ///
-  /// Derived from the shift's own start time (start − 8h = 7h sleep + 1h prep),
+  /// Derived from the shift's own start time (start − [sleepHours] − 1h prep),
   /// so it lands on whichever calendar day that actually falls on: a 06:00 day
   /// shift means 22:00 the night before, a 22:00 night shift means a 14:00 nap
   /// on the shift day itself. An off day (or a shift with no known start time)
-  /// winds down at 23:00 the evening before.
+  /// winds down at 23:00 the evening before. A training day keeps a normal
+  /// daytime rhythm, so it never goes past that 23:00 either: start − 8h would
+  /// put a 09:00 class at 01:00.
   static DateTime bedtimeFor({
     required DateTime shiftDate,
     required DateTime? shiftStart,
+    String? type,
+    int sleepHours = defaultSleepHours,
   }) {
-    if (shiftStart != null) return shiftStart.subtract(_sleepWindow);
     final day = DateTime(shiftDate.year, shiftDate.month, shiftDate.day);
-    return day.subtract(const Duration(days: 1)).add(const Duration(hours: 23));
+    final eveningBefore =
+        day.subtract(const Duration(days: 1)).add(const Duration(hours: 23));
+    if (shiftStart == null) return eveningBefore;
+    final fromStart =
+        shiftStart.subtract(Duration(hours: sleepHours) + _prepTime);
+    if (type == AppConstants.shiftTraining && fromStart.isAfter(eveningBefore)) {
+      return eveningBefore;
+    }
+    return fromStart;
   }
 
   static String _bedtimeBody(String type, String when) {

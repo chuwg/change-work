@@ -3,6 +3,7 @@ import '../models/sleep_record.dart';
 import '../models/energy_record.dart';
 import '../providers/health_provider.dart';
 import '../utils/constants.dart';
+import 'notification_plan.dart';
 
 /// Shift schedule with actual start/end times.
 class ShiftSchedule {
@@ -12,12 +13,20 @@ class ShiftSchedule {
   final int endHour;
   final int endMinute;
 
+  /// A training day: coached as a day shift, but bedtime stays by 23:00.
+  final bool training;
+
+  /// The sleep the user aims for before a shift (설정 → 목표 수면 시간).
+  final int sleepHours;
+
   const ShiftSchedule({
     required this.type,
     required this.startHour,
     required this.startMinute,
     required this.endHour,
     required this.endMinute,
+    this.training = false,
+    this.sleepHours = NotificationPlanner.defaultSleepHours,
   });
 
   String get startTimeStr =>
@@ -25,8 +34,13 @@ class ShiftSchedule {
   String get endTimeStr =>
       '${endHour.toString().padLeft(2, '0')}:${endMinute.toString().padLeft(2, '0')}';
 
-  /// Recommended bedtime: shift start - 8 hours.
-  int get recommendedBedHour => (startHour - 8 + 24) % 24;
+  /// Recommended bedtime: shift start − sleep − 1h prep, but no later than
+  /// 23:00 on a training day — the same rule as the bedtime notification.
+  int get recommendedBedHour {
+    final window = sleepHours + 1;
+    if (training && startHour >= window) return 23;
+    return (startHour - window + 24) % 24;
+  }
 
   /// Recommended wake time: shift start - 1 hour.
   int get recommendedWakeHour => (startHour - 1 + 24) % 24;
@@ -56,13 +70,16 @@ class ShiftSchedule {
       type == AppConstants.shiftTraining ? AppConstants.shiftDay : type;
 
   /// Default schedule when no actual times are available.
-  factory ShiftSchedule.defaultForType(String type) {
+  factory ShiftSchedule.defaultForType(String type,
+      {int sleepHours = NotificationPlanner.defaultSleepHours}) {
     final times = AppConstants.defaultShiftTimes[type];
     if (times != null) {
       final startParts = times['start']!.split(':');
       final endParts = times['end']!.split(':');
       return ShiftSchedule(
         type: _coachType(type),
+        training: type == AppConstants.shiftTraining,
+        sleepHours: sleepHours,
         startHour: int.parse(startParts[0]),
         startMinute: int.parse(startParts[1]),
         endHour: int.parse(endParts[0]),
@@ -72,6 +89,7 @@ class ShiftSchedule {
     // Off day defaults
     return ShiftSchedule(
       type: type,
+      sleepHours: sleepHours,
       startHour: 9,
       startMinute: 0,
       endHour: 17,
@@ -80,11 +98,14 @@ class ShiftSchedule {
   }
 
   factory ShiftSchedule.fromTimeStrings(
-      String type, String startTime, String endTime) {
+      String type, String startTime, String endTime,
+      {int sleepHours = NotificationPlanner.defaultSleepHours}) {
     final startParts = startTime.split(':');
     final endParts = endTime.split(':');
     return ShiftSchedule(
       type: _coachType(type),
+      training: type == AppConstants.shiftTraining,
+      sleepHours: sleepHours,
       startHour: int.parse(startParts[0]),
       startMinute: int.parse(startParts[1]),
       endHour: int.parse(endParts[0]),
@@ -442,7 +463,7 @@ class AiHealthService {
       tips.add(HealthTip(
         id: 'energy_evening_1',
         category: AppConstants.tipEnergy,
-        title: '저녁 근무 에너지 관리',
+        title: '오후 근무 에너지 관리',
         description: '출근 전 가벼운 운동으로 에너지를 끌어올리세요. '
             '근무 중 규칙적으로 수분을 섭취하면 집중력 유지에 도움됩니다.',
         shiftType: type,
@@ -474,7 +495,7 @@ class AiHealthService {
       tips.add(HealthTip(
         id: 'sleep_evening_1',
         category: AppConstants.tipSleep,
-        title: '저녁 근무 수면 패턴',
+        title: '오후 근무 수면 패턴',
         description: '퇴근(${sched.endTimeStr}) 후 1시간 릴랙스 후 수면하세요. '
             '권장 취침: ${sched.recommendedBedTimeStr}, '
             '기상: ${sched.recommendedWakeTimeStr}',
@@ -539,7 +560,7 @@ class AiHealthService {
       tips.add(HealthTip(
         id: 'meal_evening_1',
         category: AppConstants.tipMeal,
-        title: '저녁 근무 식사 가이드',
+        title: '오후 근무 식사 가이드',
         description: '출근 전 충분한 식사를 하세요. '
             '마지막 식사는 ${sched.lastMealStr}까지 마치세요.',
         shiftType: type,

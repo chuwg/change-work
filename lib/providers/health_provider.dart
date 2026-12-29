@@ -1,7 +1,10 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import '../models/health_tip.dart';
 import '../services/ai_health_service.dart';
 import '../services/database_service.dart';
+import '../services/notification_plan.dart';
+import '../utils/constants.dart';
 import 'schedule_provider.dart';
 import 'sleep_provider.dart';
 import 'energy_provider.dart';
@@ -69,6 +72,9 @@ class HealthNotifier extends StateNotifier<HealthState> {
 
     // Always use the latest custom shift times from settings,
     // not the stored shift times (which may be outdated).
+    final prefs = await SharedPreferences.getInstance();
+    final sleepHours = prefs.getInt(AppConstants.sleepHoursKey) ??
+        NotificationPlanner.defaultSleepHours;
     ShiftSchedule? schedule;
     if (todayShift != null && shiftType != 'off') {
       final latestTimes = await ScheduleNotifier.getShiftTimes(shiftType);
@@ -76,12 +82,17 @@ class HealthNotifier extends StateNotifier<HealthState> {
           latestTimes['start'] != null &&
           latestTimes['end'] != null) {
         schedule = ShiftSchedule.fromTimeStrings(
-            shiftType, latestTimes['start']!, latestTimes['end']!);
+            shiftType, latestTimes['start']!, latestTimes['end']!,
+            sleepHours: sleepHours);
       } else if (todayShift.startTime != null && todayShift.endTime != null) {
         schedule = ShiftSchedule.fromTimeStrings(
-            shiftType, todayShift.startTime!, todayShift.endTime!);
+            shiftType, todayShift.startTime!, todayShift.endTime!,
+            sleepHours: sleepHours);
       }
     }
+    // Always set one, so the coach follows the sleep goal on off days too and
+    // an off day does not keep yesterday's schedule (copyWith keeps non-null).
+    schedule ??= ShiftSchedule.defaultForType(shiftType, sleepHours: sleepHours);
 
     // Get user profile for age-based recommendations
     final profile = await DatabaseService.instance.getUserProfile();

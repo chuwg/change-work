@@ -155,7 +155,7 @@ class _ShiftTimesScreenState extends ConsumerState<ShiftTimesScreen> {
                 ),
                 const SizedBox(height: 12),
                 _buildShiftCard(
-                  '저녁 근무',
+                  '오후 근무',
                   'evening',
                   Icons.wb_twilight_rounded,
                   AppTheme.shiftEvening,

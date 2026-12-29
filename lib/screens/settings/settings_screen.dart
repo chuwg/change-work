@@ -5,6 +5,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../../config/theme.dart';
 import '../../providers/energy_provider.dart';
+import '../../providers/health_provider.dart';
 import '../../providers/health_sync_provider.dart';
 import '../../providers/schedule_provider.dart';
 import '../../providers/theme_provider.dart';
@@ -35,6 +36,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   bool _recoveryGuide = true;
   bool _drowsyAlert = true;
   int _drowsyOffset = NotificationPlanner.defaultDrowsyOffset;
+  int _sleepHours = NotificationPlanner.defaultSleepHours;
   bool _motivationEnabled = false;
   bool _calendarSync = false;
   bool _calendarShowOff = true;
@@ -69,6 +71,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       _drowsyAlert = prefs.getBool(AppConstants.drowsyAlertKey) ?? true;
       _drowsyOffset = prefs.getInt(AppConstants.drowsyOffsetKey) ??
           NotificationPlanner.defaultDrowsyOffset;
+      _sleepHours = prefs.getInt(AppConstants.sleepHoursKey) ??
+          NotificationPlanner.defaultSleepHours;
       _motivationEnabled =
           prefs.getBool(AppConstants.motivationEnabledKey) ?? false;
       _calendarSync = prefs.getBool(AppConstants.calendarSyncKey) ?? false;
@@ -147,6 +151,44 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     setState(() => _drowsyOffset = picked);
     await NotificationScheduler.rescheduleForSchedule(
         ref.read(scheduleProvider));
+  }
+
+  Future<void> _pickSleepHours() async {
+    final picked = await showDialog<int>(
+      context: context,
+      builder: (ctx) => SimpleDialog(
+        backgroundColor: AppTheme.surfaceDarkElevated,
+        title: Text('목표 수면 시간',
+            style: TextStyle(color: AppTheme.textPrimary)),
+        children: [
+          for (final h in NotificationPlanner.sleepHourOptions)
+            SimpleDialogOption(
+              onPressed: () => Navigator.pop(ctx, h),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      '$h시간',
+                      style: TextStyle(
+                          color: AppTheme.textPrimary, fontSize: 15),
+                    ),
+                  ),
+                  if (h == _sleepHours)
+                    Icon(Icons.check_rounded,
+                        color: AppTheme.primary, size: 20),
+                ],
+              ),
+            ),
+        ],
+      ),
+    );
+    if (picked == null || picked == _sleepHours) return;
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setInt(AppConstants.sleepHoursKey, picked);
+    setState(() => _sleepHours = picked);
+    await NotificationScheduler.rescheduleForSchedule(
+        ref.read(scheduleProvider));
+    await ref.read(healthProvider.notifier).refreshHealthData();
   }
 
   Future<void> _pickCommuteMinutes() async {
@@ -543,6 +585,15 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                     value: _sleepReminder,
                     onChanged: (v) => _saveSleepReminder(v),
                   ),
+                  if (_sleepReminder) ...[
+                    const Divider(height: 1, indent: 56),
+                    _buildPickerRow(
+                      icon: Icons.hotel_rounded,
+                      label: '목표 수면 시간',
+                      value: '$_sleepHours시간',
+                      onTap: _pickSleepHours,
+                    ),
+                  ],
                   const Divider(height: 1, indent: 56),
                   _buildSwitchTile(
                     icon: Icons.work_rounded,
