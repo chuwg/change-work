@@ -46,7 +46,7 @@ void main() {
 
   group('bedtime lands on the right calendar day', () {
     // The night-shift case is the one that used to fire a full day early.
-    test('night shift (22:00) naps at 14:00 on the shift day itself', () {
+    test('night shift (22:00) naps 19:30–21:00 on the shift day itself', () {
       final now = DateTime(2026, 9, 5, 8, 0);
       final plan = NotificationPlanner.build(
         now: now,
@@ -55,8 +55,9 @@ void main() {
       );
 
       final bedtime = firstOfKind(plan, NotificationKind.bedtime)!;
-      expect(bedtime.time, DateTime(2026, 9, 5, 14, 0));
+      expect(bedtime.time, DateTime(2026, 9, 5, 19, 30));
       expect(bedtime.body, contains('오늘 밤 야간근무'));
+      expect(bedtime.body, contains('90분'));
       expect(bedtime.title, '낮잠 시간이에요');
     });
 
@@ -137,21 +138,37 @@ void main() {
       final now = DateTime(2026, 9, 5, 3, 0);
       final plan = NotificationPlanner.build(
         now: now,
-        shiftFor: scheduleOf(now, {0: AppConstants.shiftNight}),
+        shiftFor: scheduleOf(now, {1: AppConstants.shiftDay}),
         shiftEnabled: false,
       );
 
-      final cutoff = firstOfKind(plan, NotificationKind.caffeineCutoff)!;
-      expect(cutoff.time, DateTime(2026, 9, 5, 8, 0));
-      expect(cutoff.body, contains('14:00'));
+      final cutoff = ofKind(plan, NotificationKind.caffeineCutoff)
+          .firstWhere((p) => p.id == NotificationPlanner.caffeineBaseId + 1);
+      expect(cutoff.time, DateTime(2026, 9, 5, 16, 0));
+      expect(cutoff.body, contains('22:00'));
     });
 
-    test('is dropped when it has already passed', () {
-      // Bedtime 14:00 -> cutoff 08:00, and it is already 10:00.
-      final now = DateTime(2026, 9, 5, 10, 0);
+    test('a night shift stops caffeine 6h before the sleep after it', () {
+      // 22:00–06:00 → home and asleep by 07:00 → cutoff 01:00 mid-shift,
+      // not before the short 19:30 nap.
+      final now = DateTime(2026, 9, 5, 8, 0);
       final plan = NotificationPlanner.build(
         now: now,
         shiftFor: scheduleOf(now, {0: AppConstants.shiftNight}),
+        shiftEnabled: false,
+      );
+      final cutoff = ofKind(plan, NotificationKind.caffeineCutoff)
+          .firstWhere((p) => p.id == NotificationPlanner.caffeineBaseId);
+      expect(cutoff.time, DateTime(2026, 9, 6, 1, 0));
+      expect(cutoff.body, contains('퇴근 후 07:00'));
+    });
+
+    test('is dropped when it has already passed', () {
+      // Bedtime 22:00 -> cutoff 16:00, and it is already 17:00.
+      final now = DateTime(2026, 9, 5, 17, 0);
+      final plan = NotificationPlanner.build(
+        now: now,
+        shiftFor: scheduleOf(now, {1: AppConstants.shiftDay}),
         shiftEnabled: false,
       );
 
@@ -234,6 +251,28 @@ void main() {
     });
   });
 
+  test('no off-day 23:00 bedtime while the last night shift is on', () {
+    // Night 22:00–06:00 tonight, off tomorrow: tomorrow's "evening before"
+    // bedtime would be 23:00 tonight, mid-shift.
+    final now = DateTime(2026, 9, 5, 8, 0);
+    final plan = NotificationPlanner.build(
+      now: now,
+      shiftFor: scheduleOf(now, {0: AppConstants.shiftNight}),
+      shiftEnabled: false,
+    );
+    expect(
+      plan.where((p) =>
+          p.id == NotificationPlanner.bedtimeBaseId + 1 ||
+          p.id == NotificationPlanner.caffeineBaseId + 1),
+      isEmpty,
+    );
+    // Tonight's own nap and the 01:00 cutoff are still there.
+    expect(plan.where((p) => p.id == NotificationPlanner.bedtimeBaseId),
+        isNotEmpty);
+    expect(plan.where((p) => p.id == NotificationPlanner.caffeineBaseId),
+        isNotEmpty);
+  });
+
   group('sleep goal setting', () {
     DateTime bedFor(String type, int sleepHours) {
       final now = DateTime(2026, 9, 5, 8, 0);
@@ -256,7 +295,9 @@ void main() {
     test('bedtime moves with the chosen sleep, caffeine follows', () {
       expect(bedFor(AppConstants.shiftDay, 6), DateTime(2026, 9, 5, 23, 0));
       expect(bedFor(AppConstants.shiftDay, 8), DateTime(2026, 9, 5, 21, 0));
-      expect(bedFor(AppConstants.shiftNight, 9), DateTime(2026, 9, 6, 12, 0));
+      // A night shift's nap stays 90 min whatever the goal; the goal moves the
+      // sleep after the shift instead.
+      expect(bedFor(AppConstants.shiftNight, 9), DateTime(2026, 9, 6, 19, 30));
 
       final plan = NotificationPlanner.build(
         now: DateTime(2026, 9, 5, 8, 0),
@@ -318,7 +359,7 @@ void main() {
         bedtimeLeadMinutes: 60,
       );
       final b = ofKind(plan, NotificationKind.bedtime).first;
-      expect(b.time, DateTime(2026, 9, 5, 13, 0));
+      expect(b.time, DateTime(2026, 9, 5, 18, 30));
       expect(b.title, '곧 낮잠 시간이에요');
     });
 

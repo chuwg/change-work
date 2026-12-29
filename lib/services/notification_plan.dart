@@ -131,6 +131,19 @@ class NotificationPlanner {
   /// Getting ready after waking, on top of the sleep itself.
   static const Duration _prepTime = Duration(hours: 1);
 
+  /// Around a night shift the day's sleep is split: the main sleep right after
+  /// the shift and a nap of at most this long before the next one. Together
+  /// they still make the sleep goal.
+  static const Duration nightNap = Duration(minutes: 90);
+
+  /// The main sleep after a night shift: the goal minus the pre-shift nap.
+  static Duration mainSleepAfterNight(int sleepHours) =>
+      Duration(hours: sleepHours) - nightNap;
+
+  /// When the main sleep after a night shift ending at [end] begins: the same
+  /// hour as the prep before a shift, spent getting home and winding down.
+  static DateTime recoverySleepStart(DateTime end) => end.add(_prepTime);
+
   /// How long before the target bedtime its reminder fires; chosen in settings.
   static const List<int> bedtimeLeadOptions = [0, 15, 30, 60];
   static const int defaultBedtimeLead = 0;
@@ -223,7 +236,26 @@ class NotificationPlanner {
                 type: type,
                 sleepHours: sleepHours);
 
-        if (bedtime.isAfter(now)) {
+        // The off-day 23:00 after a last night shift falls inside that shift:
+        // the user is at work, and the sleep that matters is the one after it.
+        final prev = shiftFor(shiftDate.subtract(const Duration(days: 1)));
+        final prevStart = (prev == null || prev.type == AppConstants.shiftOff)
+            ? null
+            : _atTime(shiftDate.subtract(const Duration(days: 1)),
+                prev.startTime);
+        var prevEnd = prevStart == null
+            ? null
+            : _atTime(shiftDate.subtract(const Duration(days: 1)),
+                prev!.endTime);
+        if (prevStart != null && prevEnd != null && !prevEnd.isAfter(prevStart)) {
+          prevEnd = prevEnd.add(const Duration(days: 1));
+        }
+        final duringWork = prevStart != null &&
+            prevEnd != null &&
+            !bedtime.isBefore(prevStart) &&
+            bedtime.isBefore(prevEnd);
+
+        if (bedtime.isAfter(now) && !duringWork) {
           // A bedtime landing on the shift day itself (night/evening shifts)
           // must not say "내일".
           final onShiftDay = _isSameDay(bedtime, shiftDate);
@@ -247,15 +279,37 @@ class NotificationPlanner {
             ));
           }
 
-          final cutoff = bedtime.subtract(_caffeineWindow);
-          if (cutoff.isAfter(now)) {
-            plan.add(PlannedNotification(
-              id: caffeineBaseId + i,
-              kind: NotificationKind.caffeineCutoff,
-              time: cutoff,
-              title: '카페인 마감 시간',
-              body: '목표 취침 ${_hhmm(bedtime)} 기준, 지금부터 카페인을 피하세요',
-            ));
+          if (!nap) {
+            final cutoff = bedtime.subtract(_caffeineWindow);
+            if (cutoff.isAfter(now)) {
+              plan.add(PlannedNotification(
+                id: caffeineBaseId + i,
+                kind: NotificationKind.caffeineCutoff,
+                time: cutoff,
+                title: '카페인 마감 시간',
+                body: '목표 취침 ${_hhmm(bedtime)} 기준, 지금부터 카페인을 피하세요',
+              ));
+            }
+          }
+        }
+
+        // A night shift's caffeine matters for the main sleep after it, not
+        // for the short nap before it: stop 6h before that sleep, mid-shift.
+        if (type == AppConstants.shiftNight && start != null) {
+          var end = _atTime(shiftDate, shift?.endTime);
+          if (end != null) {
+            if (!end.isAfter(start)) end = end.add(const Duration(days: 1));
+            final sleepAt = recoverySleepStart(end);
+            final cutoff = sleepAt.subtract(_caffeineWindow);
+            if (cutoff.isAfter(now)) {
+              plan.add(PlannedNotification(
+                id: caffeineBaseId + i,
+                kind: NotificationKind.caffeineCutoff,
+                time: cutoff,
+                title: '카페인 마감 시간',
+                body: '퇴근 후 ${_hhmm(sleepAt)} 수면 기준, 지금부터 카페인을 피하세요',
+              ));
+            }
           }
         }
 
@@ -268,7 +322,8 @@ class NotificationPlanner {
               kind: NotificationKind.preShiftNap,
               time: noon,
               title: '오늘 밤 야간근무 준비',
-              body: '오후에 90분 이내 낮잠을 추천해요. 카페인은 근무 시작 전에만!',
+              body: '오늘 수면은 합계 $sleepHours시간 이상이 목표예요. '
+                  '${_hhmm(bedtime)}에 90분 이내 낮잠을 더하세요',
             ));
           }
         }
@@ -304,7 +359,7 @@ class NotificationPlanner {
           kind: NotificationKind.recovery,
           time: remindAt,
           title: '야간근무 수고했어요',
-          body: recoveryBody(end: end, next: next),
+          body: recoveryBody(end: end, next: next, sleepHours: sleepHours),
         ));
         slot++;
       }
@@ -454,6 +509,7 @@ class NotificationPlanner {
   static String recoveryBody({
     required DateTime end,
     required ({String type, DateTime start})? next,
+    int sleepHours = defaultSleepHours,
   }) {
     const home = '퇴근길엔 선글라스로 햇빛을 줄이고, 암막·귀마개로 바로 주무세요.';
     if (next == null) {
@@ -462,8 +518,12 @@ class NotificationPlanner {
     }
     final gap = next.start.difference(end).inHours;
     if (next.type == AppConstants.shiftNight) {
-      return '$home 오늘 밤도 야간이니 7시간은 충분히 자두세요. '
-          '카페인은 출근 직후에만!';
+      final main = mainSleepAfterNight(sleepHours).inMinutes / 60;
+      final mainText = main == main.roundToDouble()
+          ? '${main.toInt()}시간'
+          : '${main.floor()}시간 반';
+      return '$home 오늘 밤도 야간이니 지금 $mainText 이상 자고, '
+          '출근 전 90분 이내 낮잠을 더해 하루 $sleepHours시간 이상 채우세요.';
     }
     if (gap < 16) {
       return '$home ${gap}시간 뒤 ${AppHelpers.getShiftDisplayName(next.type)}라 '
@@ -477,8 +537,9 @@ class NotificationPlanner {
   ///
   /// Derived from the shift's own start time (start − [sleepHours] − 1h prep),
   /// so it lands on whichever calendar day that actually falls on: a 06:00 day
-  /// shift means 22:00 the night before, a 22:00 night shift means a 14:00 nap
-  /// on the shift day itself. An off day (or a shift with no known start time)
+  /// shift means 22:00 the night before. A night shift's main sleep comes
+  /// after the shift instead, so before it there is only a [nightNap] ending
+  /// at the same prep hour: 19:30–21:00 for a 22:00 start. An off day (or a shift with no known start time)
   /// winds down at 23:00 the evening before. A training day keeps a normal
   /// daytime rhythm, so it never goes past that 23:00 either: start − 8h would
   /// put a 09:00 class at 01:00.
@@ -492,6 +553,9 @@ class NotificationPlanner {
     final eveningBefore =
         day.subtract(const Duration(days: 1)).add(const Duration(hours: 23));
     if (shiftStart == null) return eveningBefore;
+    if (type == AppConstants.shiftNight) {
+      return shiftStart.subtract(nightNap + _prepTime);
+    }
     final fromStart =
         shiftStart.subtract(Duration(hours: sleepHours) + _prepTime);
     if (type == AppConstants.shiftTraining && fromStart.isAfter(eveningBefore)) {
@@ -507,7 +571,7 @@ class NotificationPlanner {
       case AppConstants.shiftEvening:
         return '$when 오후근무, 여유 있게 수면을 취하세요';
       case AppConstants.shiftNight:
-        return '$when 밤 야간근무, 지금 낮잠으로 체력을 비축하세요';
+        return '$when 밤 야간근무, 90분 이내로 낮잠을 자두세요';
       case AppConstants.shiftOff:
         return '$when은 휴무! 편하게 쉬되 수면 리듬을 유지하세요';
       case AppConstants.shiftTraining:

@@ -23,7 +23,7 @@ void main() {
         ShiftSchedule.fromTimeStrings(
                 AppConstants.shiftTraining, '06:30', '15:00')
             .recommendedBedTimeStr,
-        '22:00');
+        '22:30');
     expect(
         ShiftSchedule.fromTimeStrings(AppConstants.shiftDay, '09:00', '18:00')
             .recommendedBedTimeStr,
@@ -42,9 +42,12 @@ void main() {
                 sleepHours: 6)
             .recommendedBedTimeStr,
         '23:00');
-    expect(
-        ShiftSchedule.defaultForType(AppConstants.shiftNight, sleepHours: 9)
-            .recommendedBedTimeStr,
-        '12:00');
+    // Night: main sleep after the shift, goal − 90 min nap.
+    final night =
+        ShiftSchedule.defaultForType(AppConstants.shiftNight, sleepHours: 9);
+    expect(night.recommendedBedTimeStr, '07:00');
+    expect(night.recommendedWakeTimeStr, '14:30');
+    expect(night.napStr, '19:30~21:00');
+    expect(night.caffeineCutoffStr, '01:00');
   });
 }

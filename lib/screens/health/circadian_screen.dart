@@ -182,7 +182,7 @@ class CircadianScreen extends ConsumerWidget {
                   const SizedBox(height: 16),
                   _buildTimeRow(
                     Icons.bedtime_rounded,
-                    shiftType == AppConstants.shiftNight ? '근무 전 수면' : '취침',
+                    shiftType == AppConstants.shiftNight ? '퇴근 후 수면' : '취침',
                     recommendedTimes['bedTime'] ?? '--:--',
                     AppTheme.shiftNight,
                   ),
@@ -193,6 +193,15 @@ class CircadianScreen extends ConsumerWidget {
                     recommendedTimes['wakeTime'] ?? '--:--',
                     AppTheme.shiftDay,
                   ),
+                  if (recommendedTimes.containsKey('napTime')) ...[
+                    const SizedBox(height: 12),
+                    _buildTimeRow(
+                      Icons.airline_seat_flat_rounded,
+                      '출근 전 낮잠',
+                      recommendedTimes['napTime']!,
+                      AppTheme.primary,
+                    ),
+                  ],
                   const SizedBox(height: 12),
                   _buildTimeRow(
                     Icons.coffee_rounded,

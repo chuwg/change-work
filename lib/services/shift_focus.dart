@@ -52,8 +52,16 @@ class ShiftFocus {
       return ShiftFocus(date: day, type: shift.type, start: start, end: end);
     }
 
+    // Last night's shift stays in focus until the main sleep after it is
+    // over: that sleep belongs to it, not to whatever comes next.
     final yesterday = work(today.subtract(const Duration(days: 1)));
     if (yesterday != null && yesterday.inProgress(now)) return yesterday;
+    if (yesterday != null &&
+        yesterday.type == AppConstants.shiftNight &&
+        now.isBefore(NotificationPlanner.recoverySleepStart(yesterday.end!)
+            .add(NotificationPlanner.mainSleepAfterNight(sleepHours)))) {
+      return yesterday;
+    }
 
     final current = work(today);
     if (current != null && now.isBefore(current.end!)) return current;

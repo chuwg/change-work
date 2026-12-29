@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import '../models/daily_sleep.dart';
 import '../models/health_tip.dart';
+import '../models/shift.dart';
 import '../models/sleep_record.dart';
 import '../models/energy_record.dart';
 import '../providers/health_provider.dart';
@@ -38,33 +39,64 @@ class ShiftSchedule {
   String get endTimeStr =>
       '${endHour.toString().padLeft(2, '0')}:${endMinute.toString().padLeft(2, '0')}';
 
-  /// Recommended bedtime: shift start − sleep − 1h prep, but no later than
-  /// 23:00 on a training day — the same rule as the bedtime notification.
-  int get recommendedBedHour {
-    // Off days wind down at 23:00, like the off-day bedtime notification.
-    if (type == AppConstants.shiftOff) return 23;
-    final window = sleepHours + 1;
-    if (training && startHour >= window) return 23;
-    return (startHour - window + 24) % 24;
+  bool get isNight => type == AppConstants.shiftNight;
+
+  int get _startMin => startHour * 60 + startMinute;
+  static int _wrap(int m) => ((m % 1440) + 1440) % 1440;
+
+  /// Main sleep start, in minutes of the day — the same rule as the bedtime
+  /// notification: shift start − sleep − 1h prep (training: by 23:00, off:
+  /// 23:00). A night shift's main sleep is the one after it, an hour after
+  /// the shift ends; before the shift there is only [napStr].
+  int get bedMinute {
+    if (type == AppConstants.shiftOff) return 23 * 60;
+    if (isNight) {
+      return _wrap(NotificationPlanner.recoverySleepStart(
+              DateTime(2000, 1, 1, endHour, endMinute))
+          .difference(DateTime(2000, 1, 1))
+          .inMinutes);
+    }
+    final fromStart = _startMin - (sleepHours + 1) * 60;
+    if (training && fromStart > -60) return 23 * 60;
+    return _wrap(fromStart);
   }
 
-  /// Recommended wake time: shift start - 1 hour (off: after a full sleep).
-  int get recommendedWakeHour => type == AppConstants.shiftOff
-      ? (23 + sleepHours) % 24
-      : (startHour - 1 + 24) % 24;
+  /// End of the main sleep: shift start − 1h, or after the full goal on an
+  /// off day, or after the goal minus the nap following a night shift.
+  int get wakeMinute {
+    if (type == AppConstants.shiftOff) return _wrap((23 + sleepHours) * 60);
+    if (isNight) {
+      return _wrap(bedMinute +
+          NotificationPlanner.mainSleepAfterNight(sleepHours).inMinutes);
+    }
+    return _wrap(_startMin - 60);
+  }
 
-  /// Caffeine cutoff: recommended bedtime - 6 hours.
-  int get caffeineCutoffHour => (recommendedBedHour - 6 + 24) % 24;
+  int get recommendedBedHour => bedMinute ~/ 60;
+  int get recommendedWakeHour => wakeMinute ~/ 60;
 
-  /// Last meal: recommended bedtime - 2 hours.
-  int get lastMealHour => (recommendedBedHour - 2 + 24) % 24;
+  /// Caffeine cutoff: 6 hours before the main sleep.
+  int get caffeineCutoffMinute => _wrap(bedMinute - 360);
+  int get caffeineCutoffHour => caffeineCutoffMinute ~/ 60;
 
-  String _formatHour(int h) => '${h.toString().padLeft(2, '0')}:00';
+  /// Last meal: 2 hours before the main sleep.
+  int get lastMealMinute => _wrap(bedMinute - 120);
+  int get lastMealHour => lastMealMinute ~/ 60;
 
-  String get recommendedBedTimeStr => _formatHour(recommendedBedHour);
-  String get recommendedWakeTimeStr => _formatHour(recommendedWakeHour);
-  String get caffeineCutoffStr => _formatHour(caffeineCutoffHour);
-  String get lastMealStr => _formatHour(lastMealHour);
+  /// Pre-night-shift nap (at most 90 min) ending at the prep hour.
+  int get napStartMinute =>
+      _wrap(_startMin - 60 - NotificationPlanner.nightNap.inMinutes);
+  int get napEndMinute => _wrap(_startMin - 60);
+
+  static String _formatMinute(int m) =>
+      '${(m ~/ 60).toString().padLeft(2, '0')}:${(m % 60).toString().padLeft(2, '0')}';
+
+  String get recommendedBedTimeStr => _formatMinute(bedMinute);
+  String get recommendedWakeTimeStr => _formatMinute(wakeMinute);
+  String get caffeineCutoffStr => _formatMinute(caffeineCutoffMinute);
+  String get lastMealStr => _formatMinute(lastMealMinute);
+  String get napStr =>
+      '${_formatMinute(napStartMinute)}~${_formatMinute(napEndMinute)}';
 
   /// The advice written for day shifts fits a training day too; only the
   /// hours differ, and those come from the real schedule.
@@ -705,6 +737,18 @@ class AiHealthService {
     }
     if (focus.inProgress(now)) return CircadianPhase.active;
 
+    // After a night shift: home and wind down, then the day's main sleep.
+    if (focus.type == AppConstants.shiftNight && !now.isBefore(focus.end!)) {
+      final sleepAt = NotificationPlanner.recoverySleepStart(focus.end!);
+      if (now.isBefore(sleepAt)) return CircadianPhase.drowsy;
+      return _sleepPhase(
+              now,
+              sleepAt,
+              sleepAt.add(
+                  NotificationPlanner.mainSleepAfterNight(schedule.sleepHours))) ??
+          CircadianPhase.alert;
+    }
+
     final bed = NotificationPlanner.bedtimeFor(
       shiftDate: focus.date,
       shiftStart: focus.start,
@@ -712,22 +756,31 @@ class AiHealthService {
       sleepHours: schedule.sleepHours,
     );
     final wake = focus.start!.subtract(const Duration(hours: 1));
-    bool within(DateTime a, DateTime b) => !now.isBefore(a) && now.isBefore(b);
-
-    if (within(bed.subtract(const Duration(hours: 2)), bed)) {
+    final asleep = _sleepPhase(now, bed, wake);
+    if (asleep != null) return asleep;
+    // Winding down before a full sleep; a short nap needs no run-up.
+    if (wake.difference(bed) >= const Duration(hours: 4) &&
+        !now.isBefore(bed.subtract(const Duration(hours: 2))) &&
+        now.isBefore(bed)) {
       return CircadianPhase.drowsy;
     }
-    if (within(bed, bed.add(const Duration(hours: 2)))) {
+    return CircadianPhase.alert;
+  }
+
+  /// Phase inside a sleep from [from] to [to], or null when [now] is outside
+  /// it. A full sleep goes light → deep → waking; a nap is just sleep.
+  static CircadianPhase? _sleepPhase(DateTime now, DateTime from, DateTime to) {
+    if (now.isBefore(from) || !now.isBefore(to)) return null;
+    if (to.difference(from) < const Duration(hours: 4)) {
       return CircadianPhase.sleep;
     }
-    if (within(bed.add(const Duration(hours: 2)),
-        wake.subtract(const Duration(hours: 1)))) {
+    if (now.isBefore(from.add(const Duration(hours: 2)))) {
+      return CircadianPhase.sleep;
+    }
+    if (now.isBefore(to.subtract(const Duration(hours: 1)))) {
       return CircadianPhase.deepSleep;
     }
-    if (within(wake.subtract(const Duration(hours: 1)), wake)) {
-      return CircadianPhase.waking;
-    }
-    return CircadianPhase.alert;
+    return CircadianPhase.waking;
   }
 
   /// Hour-of-day phase for a schedule with no real dates (off days).
@@ -752,8 +805,9 @@ class AiHealthService {
       return CircadianPhase.alert;
     }
 
-    // During work: active
-    if (_inHourRange(hour, sched.startHour, sched.endHour)) {
+    // During work: active (an off day has no work hours)
+    if (sched.type != AppConstants.shiftOff &&
+        _inHourRange(hour, sched.startHour, sched.endHour)) {
       return CircadianPhase.active;
     }
 
@@ -861,12 +915,11 @@ class AiHealthService {
     ShiftSchedule? schedule,
   }) {
     final sched = schedule ?? ShiftSchedule.defaultForType(shiftType);
-    final result = <String, String>{
+    return <String, String>{
       'bedTime': sched.recommendedBedTimeStr,
       'wakeTime': sched.recommendedWakeTimeStr,
+      if (sched.isNight) 'napTime': sched.napStr,
     };
-
-    return result;
   }
 
   /// Generate 24-hour phase timeline for the circadian screen.
@@ -875,28 +928,26 @@ class AiHealthService {
     ShiftSchedule? schedule,
   }) {
     final sched = schedule ?? ShiftSchedule.defaultForType(shiftType);
-    final bedH = sched.recommendedBedHour;
-    final wakeH = sched.recommendedWakeHour;
+    // A typical day of this shift: the same shift every day, sampled at the
+    // middle of each hour with the same rule as the "now" phase, so the guide,
+    // the clock and the current phase can never disagree.
+    final type = sched.training ? AppConstants.shiftTraining : sched.type;
+    final ref = DateTime(2026, 1, 15);
+    Shift? everyDay(DateTime day) => sched.type == AppConstants.shiftOff
+        ? null
+        : Shift(id: 'template', date: day, type: type);
     final phases = <Map<String, dynamic>>[];
 
     for (int h = 0; h < 24; h++) {
-      CircadianPhase phase;
-      if (_inHourRange(h, bedH, (bedH + 2) % 24)) {
-        phase = CircadianPhase.sleep;
-      } else if (_inHourRange(h, (bedH + 2) % 24, (wakeH - 1 + 24) % 24)) {
-        phase = CircadianPhase.deepSleep;
-      } else if (_inHourRange(h, (wakeH - 1 + 24) % 24, wakeH)) {
-        phase = CircadianPhase.waking;
-      } else if (sched.type != AppConstants.shiftOff &&
-          _inHourRange(h, sched.startHour, sched.endHour)) {
-        phase = CircadianPhase.active;
-      } else if (_inHourRange(h, wakeH, (wakeH + 3) % 24)) {
-        phase = CircadianPhase.alert;
-      } else if (_inHourRange(h, (bedH - 2 + 24) % 24, bedH)) {
-        phase = CircadianPhase.drowsy;
-      } else {
-        phase = CircadianPhase.alert;
-      }
+      final now = ref.add(Duration(hours: h, minutes: 30));
+      final focus = ShiftFocus.pick(
+        now: now,
+        shiftFor: everyDay,
+        timesFor: (_) =>
+            (start: sched.startTimeStr, end: sched.endTimeStr),
+        sleepHours: sched.sleepHours,
+      );
+      final phase = phaseAt(now: now, focus: focus, schedule: sched);
 
       phases.add({
         'hour': h,

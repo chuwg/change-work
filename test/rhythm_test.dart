@@ -40,19 +40,32 @@ void main() {
       expect(f.inProgress(DateTime(2026, 12, 30, 3)), isTrue);
     });
 
-    test('after it ends, today\'s own shift takes over', () {
-      final f = focusAt(DateTime(2026, 12, 30, 8));
-      expect(f.date, DateTime(2026, 12, 30));
-      expect(f.inProgress(DateTime(2026, 12, 30, 8)), isFalse);
+    test('the sleep after it still belongs to it, then today takes over', () {
+      // Ends 06:00 → main sleep 07:00–12:30.
+      final morning = focusAt(DateTime(2026, 12, 30, 8));
+      expect(morning.date, DateTime(2026, 12, 29));
+      expect(morning.inProgress(DateTime(2026, 12, 30, 8)), isFalse);
+      expect(focusAt(DateTime(2026, 12, 30, 13)).date, DateTime(2026, 12, 30));
     });
 
     test('an off day hands over to tomorrow once its bedtime is near', () {
-      // Fri 06:00 day shift → bedtime Thu 22:00.
-      expect(focusAt(DateTime(2026, 12, 31, 8)).type, AppConstants.shiftOff);
+      // Thu morning is still Wed night's sleep; Fri 06:00 day shift →
+      // bedtime Thu 22:00, within 12h from 10:00 on.
+      expect(focusAt(DateTime(2026, 12, 31, 8)).type, AppConstants.shiftNight);
       final evening = focusAt(DateTime(2026, 12, 31, 18));
       expect(evening.type, AppConstants.shiftDay);
       expect(evening.date, DateTime(2027, 1, 1));
     });
+  });
+
+  test('a lone off day far from the next shift keeps the off rhythm', () {
+    final f = ShiftFocus.pick(
+      now: DateTime(2026, 12, 31, 9),
+      shiftFor: (d) => Shift(id: '$d', date: d, type: AppConstants.shiftOff),
+      timesFor: timesFor,
+    );
+    expect(f.type, AppConstants.shiftOff);
+    expect(f.isWork, isFalse);
   });
 
   group('phase now', () {
@@ -74,10 +87,17 @@ void main() {
       expect(phase(DateTime(2026, 12, 29, 3)), isNot(CircadianPhase.active));
     });
 
-    test('pre-night sleep starts at 14:00 like the bedtime alert', () {
-      expect(phase(DateTime(2026, 12, 29, 12)), CircadianPhase.drowsy);
-      expect(phase(DateTime(2026, 12, 29, 14, 30)), CircadianPhase.sleep);
-      expect(phase(DateTime(2026, 12, 29, 20, 30)), CircadianPhase.waking);
+    test('night: sleep after the shift, a 90-min nap before the next', () {
+      // Tue night ends Wed 06:00: home, then 07:00–12:30 main sleep.
+      expect(phase(DateTime(2026, 12, 30, 6, 30)), CircadianPhase.drowsy);
+      expect(phase(DateTime(2026, 12, 30, 8)), CircadianPhase.sleep);
+      expect(phase(DateTime(2026, 12, 30, 10)), CircadianPhase.deepSleep);
+      expect(phase(DateTime(2026, 12, 30, 12)), CircadianPhase.waking);
+      expect(phase(DateTime(2026, 12, 30, 15)), CircadianPhase.alert);
+      // Nap 19:30–21:00 like the bedtime alert, no wind-down before it.
+      expect(phase(DateTime(2026, 12, 30, 19)), CircadianPhase.alert);
+      expect(phase(DateTime(2026, 12, 30, 20)), CircadianPhase.sleep);
+      expect(phase(DateTime(2026, 12, 30, 21, 30)), CircadianPhase.alert);
     });
 
     test('the night before a day shift is sleep time', () {
@@ -86,14 +106,38 @@ void main() {
   });
 
   group('recommended times', () {
-    test('no nap row overlapping the pre-night sleep', () {
+    test('night: 7h total = 5.5h after the shift + 90-min nap before', () {
       final times = AiHealthService().getRecommendedSleepTimes(
         shiftType: AppConstants.shiftNight,
         schedule: ShiftSchedule.defaultForType(AppConstants.shiftNight),
       );
-      expect(times['bedTime'], '14:00');
-      expect(times['wakeTime'], '21:00');
-      expect(times.containsKey('napTime'), isFalse);
+      expect(times['bedTime'], '07:00');
+      expect(times['wakeTime'], '12:30');
+      expect(times['napTime'], '19:30~21:00');
+    });
+
+    test('the 24h guide for a night shift matches the alerts', () {
+      final hours = AiHealthService().generatePhaseTimeline(
+        shiftType: AppConstants.shiftNight,
+        schedule: ShiftSchedule.defaultForType(AppConstants.shiftNight),
+      );
+      CircadianPhase at(int h) => hours[h]['phase'] as CircadianPhase;
+      expect(at(3), CircadianPhase.active);
+      expect(at(6), CircadianPhase.drowsy);
+      expect(at(8), CircadianPhase.sleep);
+      expect(at(14), CircadianPhase.alert);
+      expect(at(19), CircadianPhase.sleep); // 19:30 nap
+      expect(at(20), CircadianPhase.sleep);
+      expect(at(21), CircadianPhase.alert);
+    });
+
+    test('an off day has no "working" hours in the guide', () {
+      final hours = AiHealthService().generatePhaseTimeline(
+        shiftType: AppConstants.shiftOff,
+        schedule: ShiftSchedule.defaultForType(AppConstants.shiftOff),
+      );
+      expect(hours.map((h) => h['phase']),
+          isNot(contains(CircadianPhase.active)));
     });
 
     test('an off day winds down at 23:00 and wakes after the goal', () {
