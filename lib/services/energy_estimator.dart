@@ -117,6 +117,7 @@ class EnergyEstimator {
         if (hour >= 14 && hour < 20) return 4.0;
         return 3.5;
       case AppConstants.shiftDay:
+      case AppConstants.shiftTraining:
         if (hour >= 13 && hour < 16) return 3.0; // the usual afternoon dip
         if (hour >= 6 && hour < 13) return 4.5;
         if (hour >= 21) return 2.5;

@@ -6,6 +6,7 @@ enum ShiftType: String {
     case evening
     case night
     case off
+    case training
     case none
 
     var label: String {
@@ -14,7 +15,16 @@ enum ShiftType: String {
         case .evening: return "오후"
         case .night: return "야간"
         case .off: return "휴무"
+        case .training: return "교육"
         case .none: return "미등록"
+        }
+    }
+
+    /// "주간 근무", but "휴무" / "교육" on their own.
+    var displayName: String {
+        switch self {
+        case .off, .training, .none: return label
+        default: return "\(label) 근무"
         }
     }
 
@@ -24,6 +34,7 @@ enum ShiftType: String {
         case .evening: return Color(red: 1.0, green: 0.42, blue: 0.21)
         case .night: return Color(red: 0.45, green: 0.39, blue: 0.94)
         case .off: return Color(red: 0.37, green: 0.73, blue: 0.51)
+        case .training: return Color(red: 0.37, green: 0.66, blue: 0.79)
         case .none: return Color(white: 0.4)
         }
     }
@@ -34,6 +45,7 @@ enum ShiftType: String {
         case .evening: return "sunset.fill"
         case .night: return "moon.stars.fill"
         case .off: return "house.fill"
+        case .training: return "book.fill"
         case .none: return "questionmark.circle"
         }
     }
@@ -44,6 +56,7 @@ enum ShiftType: String {
         case .evening: return "오"
         case .night: return "야"
         case .off: return "휴"
+        case .training: return "교"
         case .none: return "-"
         }
     }
@@ -230,7 +243,7 @@ class WidgetDataReader {
     private static func shiftEvents(in week: [DayShift]) -> [ShiftEvent] {
         let calendar = Calendar.current
         return week
-            .filter { [.day, .evening, .night].contains($0.type) }
+            .filter { [.day, .evening, .night, .training].contains($0.type) }
             .compactMap { day -> ShiftEvent? in
                 guard let start = time(day.start, on: day.date, calendar: calendar),
                       var end = time(day.end, on: day.date, calendar: calendar)

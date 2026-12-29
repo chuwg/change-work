@@ -81,7 +81,7 @@ struct LockScreenShiftView: View {
 
     private func headline(for event: ShiftEvent) -> String {
         let calendar = Calendar.current
-        if event.inProgress { return "\(event.shift.type.label) 근무 중" }
+        if event.inProgress { return "\(event.shift.type.displayName) 중" }
         if calendar.isDate(event.start, inSameDayAs: entry.date) {
             return "오늘 \(event.shift.type.label)"
         }

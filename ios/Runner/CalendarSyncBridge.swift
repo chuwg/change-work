@@ -151,8 +151,8 @@ final class CalendarSyncBridge: NSObject {
         }
 
         do {
-            // +2 days so a night shift starting on the last day, which ends the
-            // morning after, is still found and replaced.
+            // +2 days so a timed night shift written by an older version on the
+            // last day, which ends the morning after, is still found and replaced.
             let predicate = store.predicateForEvents(
                 withStart: rangeStart, end: rangeEnd, calendars: [calendar])
             for event in store.events(matching: predicate) {
@@ -183,20 +183,9 @@ final class CalendarSyncBridge: NSObject {
         event.calendar = calendar
         event.title = title
         event.notes = item["note"] as? String
-
-        let cal = Calendar.current
-        if let start = Self.time(item["start"] as? String, on: day),
-           var end = Self.time(item["end"] as? String, on: day) {
-            if end <= start {
-                end = cal.date(byAdding: .day, value: 1, to: end) ?? end
-            }
-            event.startDate = start
-            event.endDate = end
-        } else {
-            event.isAllDay = true
-            event.startDate = day
-            event.endDate = day
-        }
+        event.isAllDay = true
+        event.startDate = day
+        event.endDate = day
         return event
     }
 
@@ -207,12 +196,5 @@ final class CalendarSyncBridge: NSObject {
         f.timeZone = .current
         f.dateFormat = "yyyy-MM-dd"
         return f.date(from: yyyyMMdd)
-    }
-
-    private static func time(_ hhmm: String?, on day: Date) -> Date? {
-        guard let parts = hhmm?.split(separator: ":"), parts.count >= 2,
-              let h = Int(parts[0]), let m = Int(parts[1])
-        else { return nil }
-        return Calendar.current.date(bySettingHour: h, minute: m, second: 0, of: day)
     }
 }

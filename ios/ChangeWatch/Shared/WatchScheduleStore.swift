@@ -91,6 +91,7 @@ final class WatchScheduleStore: ObservableObject {
         case .day: return ("06:00", "14:00")
         case .evening: return ("14:00", "22:00")
         case .night: return ("22:00", "06:00")
+        case .training: return ("09:00", "18:00")
         case .off, .none: return ("", "")
         }
     }

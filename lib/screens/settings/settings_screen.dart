@@ -37,6 +37,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   int _drowsyOffset = NotificationPlanner.defaultDrowsyOffset;
   bool _motivationEnabled = false;
   bool _calendarSync = false;
+  bool _calendarShowOff = true;
   bool _backupEnabled = true;
   bool _backupBusy = false;
   bool? _icloudAvailable;
@@ -71,6 +72,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       _motivationEnabled =
           prefs.getBool(AppConstants.motivationEnabledKey) ?? false;
       _calendarSync = prefs.getBool(AppConstants.calendarSyncKey) ?? false;
+      _calendarShowOff = prefs.getBool(AppConstants.calendarShowOffKey) ?? true;
       _reminderMinutes = prefs.getInt(AppConstants.reminderMinutesKey) ?? 60;
       _motivationHour = prefs.getInt(AppConstants.motivationHourKey) ?? 7;
       _motivationMinute = prefs.getInt(AppConstants.motivationMinuteKey) ?? 0;
@@ -334,6 +336,13 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           const SnackBar(content: Text('캘린더 연동에 실패했어요')),
         );
     }
+  }
+
+  Future<void> _setCalendarShowOff(bool value) async {
+    setState(() => _calendarShowOff = value);
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool(AppConstants.calendarShowOffKey, value);
+    await CalendarSyncService.instance.syncNow();
   }
 
   Future<void> _saveMotivation({bool? enabled, int? hour, int? minute}) async {
@@ -656,12 +665,26 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               const SizedBox(height: 8),
               Container(
                 decoration: AppTheme.glassCard,
-                child: _buildSwitchTile(
-                  icon: Icons.event_available_rounded,
-                  title: 'iPhone 캘린더에 근무 표시',
-                  subtitle: '"${AppConstants.calendarName}" 캘린더로 추가돼요 · 가족과 공유 가능',
-                  value: _calendarSync,
-                  onChanged: _setCalendarSync,
+                child: Column(
+                  children: [
+                    _buildSwitchTile(
+                      icon: Icons.event_available_rounded,
+                      title: 'iPhone 캘린더에 근무 표시',
+                      subtitle: '"${AppConstants.calendarName}" 캘린더로 추가돼요 · 가족과 공유 가능',
+                      value: _calendarSync,
+                      onChanged: _setCalendarSync,
+                    ),
+                    if (_calendarSync) ...[
+                      const Divider(height: 1, indent: 56),
+                      _buildSwitchTile(
+                        icon: Icons.beach_access_rounded,
+                        title: '휴무도 표시',
+                        subtitle: '끄면 근무일만 캘린더에 표시돼요',
+                        value: _calendarShowOff,
+                        onChanged: _setCalendarShowOff,
+                      ),
+                    ],
+                  ],
                 ),
               ),
               const SizedBox(height: 24),

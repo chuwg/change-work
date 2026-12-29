@@ -234,6 +234,46 @@ void main() {
     });
   });
 
+  group('training day', () {
+    test('gets a departure reminder like a working shift', () {
+      final now = DateTime(2026, 9, 5, 8, 0);
+      final plan = NotificationPlanner.build(
+        now: now,
+        shiftFor: scheduleOf(now, {1: AppConstants.shiftTraining}),
+        sleepEnabled: false,
+      );
+
+      final reminder = firstOfKind(plan, NotificationKind.shiftStart)!;
+      expect(reminder.time, DateTime(2026, 9, 6, 8, 0));
+      expect(reminder.body, startsWith('교육 09:00 시작'));
+    });
+
+    test('gets a bedtime from its 09:00 start, not the off-day default', () {
+      final now = DateTime(2026, 9, 5, 8, 0);
+      final plan = NotificationPlanner.build(
+        now: now,
+        shiftFor: scheduleOf(now, {1: AppConstants.shiftTraining}),
+        shiftEnabled: false,
+      );
+
+      final bedtime = ofKind(plan, NotificationKind.bedtime)
+          .firstWhere((p) => p.id == NotificationPlanner.bedtimeBaseId + 1);
+      expect(bedtime.time, DateTime(2026, 9, 6, 1, 0));
+      expect(bedtime.body, contains('교육'));
+    });
+
+    test('is never treated as a night shift', () {
+      final now = DateTime(2026, 9, 5, 8, 0);
+      final plan = NotificationPlanner.build(
+        now: now,
+        shiftFor: scheduleOf(now, {0: AppConstants.shiftTraining}),
+      );
+      expect(ofKind(plan, NotificationKind.preShiftNap), isEmpty);
+      expect(ofKind(plan, NotificationKind.recovery), isEmpty);
+      expect(ofKind(plan, NotificationKind.drowsyCommute), isEmpty);
+    });
+  });
+
   group('settings toggles', () {
     test('shiftEnabled: false drops only the shift reminders', () {
       final now = DateTime(2026, 9, 5, 8, 0);

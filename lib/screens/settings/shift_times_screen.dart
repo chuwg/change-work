@@ -167,6 +167,13 @@ class _ShiftTimesScreenState extends ConsumerState<ShiftTimesScreen> {
                   Icons.nightlight_rounded,
                   AppTheme.shiftNight,
                 ),
+                const SizedBox(height: 12),
+                _buildShiftCard(
+                  '교육',
+                  'training',
+                  Icons.school_rounded,
+                  AppTheme.shiftTraining,
+                ),
                 const SizedBox(height: 24),
                 TextButton.icon(
                   onPressed: _resetToDefaults,

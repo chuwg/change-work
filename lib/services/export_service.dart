@@ -327,6 +327,8 @@ class ExportService {
         return 'night';
       case '휴무':
         return 'off';
+      case '교육':
+        return 'training';
       default:
         return label; // already in English
     }
@@ -342,6 +344,8 @@ class ExportService {
         return '야간';
       case 'off':
         return '휴무';
+      case 'training':
+        return '교육';
       default:
         return type;
     }

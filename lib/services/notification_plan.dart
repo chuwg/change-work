@@ -1,5 +1,6 @@
 import '../models/shift.dart';
 import '../utils/constants.dart';
+import '../utils/helpers.dart';
 
 /// What a planned notification is for. Determines the channel it goes out on
 /// and the label the diagnostics screen shows.
@@ -181,7 +182,7 @@ class NotificationPlanner {
           kind: NotificationKind.shiftStart,
           time: remindAt,
           title: '지금 출발하세요!',
-          body: '${_shiftLabel(shift.type)} 근무 ${_hhmm(start)} 시작 '
+          body: '${AppHelpers.getShiftDisplayName(shift.type)} ${_hhmm(start)} 시작 '
               '· 이동 시간 $minutesBefore분',
         ));
         slot++;
@@ -434,11 +435,11 @@ class NotificationPlanner {
           '카페인은 출근 직후에만!';
     }
     if (gap < 16) {
-      return '$home ${gap}시간 뒤 ${_shiftLabel(next.type)} 근무라 '
+      return '$home ${gap}시간 뒤 ${AppHelpers.getShiftDisplayName(next.type)}라 '
           '지금 최대한 길게 자고, 출근 전 20분 낮잠을 더하세요.';
     }
     return '$home 오늘은 3~4시간만 자고 저녁엔 조금 일찍 주무세요. '
-        '내일 ${_shiftLabel(next.type)} 근무 준비가 수월해져요.';
+        '내일 ${AppHelpers.getShiftDisplayName(next.type)} 준비가 수월해져요.';
   }
 
   /// Recommended bedtime for the shift on [shiftDate].
@@ -467,6 +468,8 @@ class NotificationPlanner {
         return '$when 밤 야간근무, 지금 낮잠으로 체력을 비축하세요';
       case AppConstants.shiftOff:
         return '$when은 휴무! 편하게 쉬되 수면 리듬을 유지하세요';
+      case AppConstants.shiftTraining:
+        return '$when 교육, 지금 잠들면 맑은 정신으로 들을 수 있어요';
       default:
         return '충분한 수면을 위해 잠자리에 드세요';
     }
@@ -489,14 +492,6 @@ class NotificationPlanner {
 
   static String _hhmm(DateTime t) => '${t.hour.toString().padLeft(2, '0')}:'
       '${t.minute.toString().padLeft(2, '0')}';
-
-  static String _shiftLabel(String type) =>
-      const {
-        AppConstants.shiftDay: '주간',
-        AppConstants.shiftEvening: '오후',
-        AppConstants.shiftNight: '야간',
-      }[type] ??
-      type;
 }
 
 /// Human-readable category label for the diagnostics screen.

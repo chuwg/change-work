@@ -13,6 +13,10 @@ class AppConstants {
   static const String shiftNight = 'night';
   static const String shiftOff = 'off';
 
+  /// A training day: usually picked from among the off days, timed like a
+  /// day job, and reminded like any working shift.
+  static const String shiftTraining = 'training';
+
   /// Every valid shift type. Used to validate values arriving from outside the
   /// app, such as a shift change queued by the watch.
   static const List<String> shiftTypes = [
@@ -20,6 +24,7 @@ class AppConstants {
     shiftEvening,
     shiftNight,
     shiftOff,
+    shiftTraining,
   ];
 
   // Default shift times
@@ -27,6 +32,7 @@ class AppConstants {
     'day': {'start': '06:00', 'end': '14:00'},
     'evening': {'start': '14:00', 'end': '22:00'},
     'night': {'start': '22:00', 'end': '06:00'},
+    'training': {'start': '09:00', 'end': '18:00'},
   };
 
   // Sleep quality levels
@@ -55,6 +61,7 @@ class AppConstants {
   static const String reminderMinutesKey = 'reminder_minutes';
   static const String motivationEnabledKey = 'motivation_enabled';
   static const String calendarSyncKey = 'calendar_sync_enabled';
+  static const String calendarShowOffKey = 'calendar_show_off';
   static const String recoveryGuideKey = 'recovery_guide';
   static const String drowsyAlertKey = 'drowsy_alert';
   static const String drowsyOffsetKey = 'drowsy_offset_minutes';

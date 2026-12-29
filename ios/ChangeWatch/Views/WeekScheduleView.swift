@@ -105,7 +105,7 @@ struct ShiftPickerView: View {
 
     @Environment(\.dismiss) private var dismiss
 
-    private let choices: [ShiftType] = [.day, .evening, .night, .off]
+    private let choices: [ShiftType] = [.day, .evening, .night, .off, .training]
 
     var body: some View {
         ScrollView {
@@ -125,7 +125,7 @@ struct ShiftPickerView: View {
                             Image(systemName: type.icon)
                                 .font(.system(size: 15))
                                 .foregroundColor(type.color)
-                            Text(type == .off ? "휴무" : "\(type.label) 근무")
+                            Text(type.displayName)
                                 .font(.system(size: 15, weight: .semibold))
                                 .foregroundColor(.white)
                             Spacer()

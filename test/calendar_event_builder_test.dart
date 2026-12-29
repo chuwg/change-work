@@ -15,26 +15,39 @@ Shift _shift(String type,
     );
 
 void main() {
-  test('working shifts become timed events with the stored times', () {
+  test('working shifts are all-day events with emoji and hours in the title', () {
     final e = CalendarEventBuilder.build(
         [_shift('night', start: '21:30', end: '07:00')]).single;
     expect(e.date, '2026-09-18');
-    expect(e.title, '야간 근무');
-    expect(e.start, '21:30');
-    expect(e.end, '07:00');
+    expect(e.title, '🌙 야간 21:30–07');
+    expect(e.toMap().containsKey('start'), isFalse);
   });
 
   test('a shift without stored times falls back to the default times', () {
-    final e = CalendarEventBuilder.build([_shift('day')]).single;
-    expect(e.start, '06:00');
-    expect(e.end, '14:00');
+    expect(CalendarEventBuilder.build([_shift('day')]).single.title,
+        '☀️ 주간 06–14');
+    expect(CalendarEventBuilder.build([_shift('evening')]).single.title,
+        '🌆 오후 14–22');
+    expect(CalendarEventBuilder.build([_shift('night')]).single.title,
+        '🌙 야간 22–06');
   });
 
-  test('off days are all-day "휴무" events, not dropped', () {
+  test('a training day is "📚 교육" with its hours', () {
+    expect(CalendarEventBuilder.build([_shift('training')]).single.title,
+        '📚 교육 09–18');
+  });
+
+  test('off days are "휴무" events by default', () {
     final e = CalendarEventBuilder.build([_shift('off')]).single;
-    expect(e.title, '휴무');
-    expect(e.start, isNull);
-    expect(e.end, isNull);
+    expect(e.title, '🏖️ 휴무');
+  });
+
+  test('off days can be left out, working days stay', () {
+    final events = CalendarEventBuilder.build(
+        [_shift('day'), _shift('off'), _shift('night')],
+        includeOff: false);
+    expect(events.map((e) => e.title),
+        ['☀️ 주간 06–14', '🌙 야간 22–06']);
   });
 
   test('the shift note is carried over, empty notes are not', () {

@@ -50,6 +50,11 @@ class ShiftSchedule {
   String get napTimeStr =>
       '${_formatHour(napStartHour)}-${napEndHour.toString().padLeft(2, '0')}:30';
 
+  /// The advice written for day shifts fits a training day too; only the
+  /// hours differ, and those come from the real schedule.
+  static String _coachType(String type) =>
+      type == AppConstants.shiftTraining ? AppConstants.shiftDay : type;
+
   /// Default schedule when no actual times are available.
   factory ShiftSchedule.defaultForType(String type) {
     final times = AppConstants.defaultShiftTimes[type];
@@ -57,7 +62,7 @@ class ShiftSchedule {
       final startParts = times['start']!.split(':');
       final endParts = times['end']!.split(':');
       return ShiftSchedule(
-        type: type,
+        type: _coachType(type),
         startHour: int.parse(startParts[0]),
         startMinute: int.parse(startParts[1]),
         endHour: int.parse(endParts[0]),
@@ -79,7 +84,7 @@ class ShiftSchedule {
     final startParts = startTime.split(':');
     final endParts = endTime.split(':');
     return ShiftSchedule(
-      type: type,
+      type: _coachType(type),
       startHour: int.parse(startParts[0]),
       startMinute: int.parse(startParts[1]),
       endHour: int.parse(endParts[0]),

@@ -22,6 +22,7 @@ class ExportCalendarWidget extends StatelessWidget {
     'evening': '오',
     'night': '야',
     'off': '휴',
+    'training': '교',
   };
 
   @override
@@ -191,6 +192,7 @@ class ExportCalendarWidget extends StatelessWidget {
       ('오후', AppTheme.shiftEvening),
       ('야간', AppTheme.shiftNight),
       ('휴무', AppTheme.shiftOff),
+      ('교육', AppTheme.shiftTraining),
     ];
 
     return Row(

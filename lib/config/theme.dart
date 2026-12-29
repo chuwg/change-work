@@ -37,6 +37,7 @@ class AppPalette {
   final Color shiftEvening;
   final Color shiftNight;
   final Color shiftOff;
+  final Color shiftTraining;
 
   // Status
   final Color success;
@@ -68,6 +69,7 @@ class AppPalette {
     required this.shiftEvening,
     required this.shiftNight,
     required this.shiftOff,
+    required this.shiftTraining,
     required this.success,
     required this.warning,
     required this.error,
@@ -97,6 +99,7 @@ class AppPalette {
     shiftEvening: Color(0xFFE07B7B),
     shiftNight: Color(0xFF8B7EC8),
     shiftOff: Color(0xFF7CB88A),
+    shiftTraining: Color(0xFF5FA8C9),
     success: Color(0xFF7CB88A),
     warning: Color(0xFFE8B94A),
     error: Color(0xFFD4675A),
@@ -128,6 +131,7 @@ class AppPalette {
     shiftEvening: Color(0xFFD25F5F),
     shiftNight: Color(0xFF6E5FB8),
     shiftOff: Color(0xFF4E9E68),
+    shiftTraining: Color(0xFF2F86B0),
     success: Color(0xFF4E9E68),
     warning: Color(0xFFD9A01F),
     error: Color(0xFFC2452F),
@@ -177,6 +181,7 @@ class AppTheme {
   static Color get shiftEvening => _palette.shiftEvening;
   static Color get shiftNight => _palette.shiftNight;
   static Color get shiftOff => _palette.shiftOff;
+  static Color get shiftTraining => _palette.shiftTraining;
 
   // --- Status ---------------------------------------------------------------
   static Color get success => _palette.success;

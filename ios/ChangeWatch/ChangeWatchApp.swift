@@ -58,8 +58,13 @@ class AppDelegate: NSObject, WKApplicationDelegate {
         guard endDate > Date() else { return }
 
         let content = UNMutableNotificationContent()
-        content.title = "근무 종료"
-        content.body = "\(label) 근무가 종료되었습니다. 수고하셨습니다!"
+        if type == .training {
+            content.title = "교육 종료"
+            content.body = "교육이 끝났습니다. 수고하셨습니다!"
+        } else {
+            content.title = "근무 종료"
+            content.body = "\(label) 근무가 종료되었습니다. 수고하셨습니다!"
+        }
         content.sound = .default
 
         // Full date components: hour/minute alone is not bound to a day, so an

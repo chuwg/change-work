@@ -9,6 +9,7 @@ import '../../services/weekly_report.dart';
 import '../../models/energy_record.dart';
 import '../../services/pattern_insights.dart';
 import '../../providers/health_sync_provider.dart';
+import '../../utils/constants.dart';
 import '../../utils/helpers.dart';
 
 class WeeklyReportScreen extends ConsumerWidget {
@@ -43,6 +44,7 @@ class WeeklyReportScreen extends ConsumerWidget {
     final weekStart = DateTime(now.year, now.month, now.day)
         .subtract(Duration(days: now.weekday - 1));
     int dayCount = 0, eveningCount = 0, nightCount = 0, offCount = 0;
+    int trainingCount = 0;
     for (int i = 0; i < 7; i++) {
       final date = weekStart.add(Duration(days: i));
       final shift = schedule.getShiftForDate(date);
@@ -54,6 +56,8 @@ class WeeklyReportScreen extends ConsumerWidget {
         eveningCount++;
       } else if (shift.type == 'night') {
         nightCount++;
+      } else if (shift.type == AppConstants.shiftTraining) {
+        trainingCount++;
       }
     }
 
@@ -135,6 +139,9 @@ class WeeklyReportScreen extends ConsumerWidget {
                     '야간', nightCount, AppHelpers.getShiftColor('night')),
                 _buildShiftCount(
                     '휴무', offCount, AppHelpers.getShiftColor('off')),
+                if (trainingCount > 0)
+                  _buildShiftCount('교육', trainingCount,
+                      AppHelpers.getShiftColor(AppConstants.shiftTraining)),
               ],
             ),
           ),

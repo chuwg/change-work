@@ -82,9 +82,12 @@ class PatternInsights {
         type, hours.reduce((a, b) => a + b) / hours.length));
   }
 
-  /// The widest gap between two *working* shift types.
+  /// The widest gap between two *working* shift types. Training days are
+  /// left out: about one a month is too few to compare.
   static PatternInsight? _shiftGapInsight(Map<String, double> byShift) {
-    final working = Map.of(byShift)..remove(AppConstants.shiftOff);
+    final working = Map.of(byShift)
+      ..remove(AppConstants.shiftOff)
+      ..remove(AppConstants.shiftTraining);
     if (working.length < 2) return null;
 
     final sorted = working.entries.toList()

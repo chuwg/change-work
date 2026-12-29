@@ -45,7 +45,7 @@ struct TodayShiftView: View {
                 .font(.system(size: 22, weight: .semibold))
                 .foregroundColor(type.color)
 
-            Text(type == .off ? "휴무" : "\(type.label) 근무")
+            Text(type.displayName)
                 .font(.system(size: 20, weight: .bold))
                 .foregroundColor(.white)
         }

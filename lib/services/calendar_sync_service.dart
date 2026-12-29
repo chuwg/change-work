@@ -11,71 +11,87 @@ import '../utils/constants.dart';
 import '../utils/helpers.dart';
 import 'database_service.dart';
 
-/// One calendar event as the native side expects it.
+/// One calendar event as the native side expects it: always all-day.
 class CalendarShiftEvent {
   final String date; // yyyy-MM-dd
   final String title;
-  final String? start; // HH:mm, null for all-day
-  final String? end;
   final String? note;
 
   const CalendarShiftEvent({
     required this.date,
     required this.title,
-    this.start,
-    this.end,
     this.note,
   });
 
   Map<String, Object?> toMap() => {
         'date': date,
         'title': title,
-        'start': start,
-        'end': end,
         'note': note,
       };
 }
 
 /// Turns shifts into calendar events. Pure, so the mapping is unit-tested.
+///
+/// Shifts go in as all-day events with the hours in the title: timed blocks
+/// filled the Calendar app's day view and a night shift spilled onto the next
+/// day. Every event shares the one calendar's colour (EventKit colours whole
+/// calendars, not events), so an emoji tells the shift types apart.
 class CalendarEventBuilder {
-  static List<CalendarShiftEvent> build(Iterable<Shift> shifts) {
+  static const Map<String, String> emoji = {
+    AppConstants.shiftDay: '☀️',
+    AppConstants.shiftEvening: '🌆',
+    AppConstants.shiftNight: '🌙',
+    AppConstants.shiftOff: '🏖️',
+    AppConstants.shiftTraining: '📚',
+  };
+
+  static List<CalendarShiftEvent> build(Iterable<Shift> shifts,
+      {bool includeOff = true}) {
     final fmt = DateFormat('yyyy-MM-dd');
     final events = <CalendarShiftEvent>[];
     for (final shift in shifts) {
-      final date = fmt.format(shift.date);
+      if (shift.type == AppConstants.shiftOff && !includeOff) continue;
+
       final note = [
         if (shift.isSwapped) '${shift.swapWith}과(와) 근무 교환',
         if (shift.hasNote) shift.note!,
       ].join('\n');
-
-      if (shift.type == AppConstants.shiftOff) {
-        // Off days are what family members most want to see, so they go in
-        // as all-day events rather than being left out.
-        events.add(CalendarShiftEvent(
-            date: date, title: '휴무', note: note.isEmpty ? null : note));
-        continue;
-      }
-
-      final defaults = AppConstants.defaultShiftTimes[shift.type];
-      final start = _orNull(shift.startTime) ?? defaults?['start'];
-      final end = _orNull(shift.endTime) ?? defaults?['end'];
       events.add(CalendarShiftEvent(
-        date: date,
-        title: AppHelpers.getShiftDisplayName(shift.type),
-        start: start,
-        end: start == null ? null : end,
+        date: fmt.format(shift.date),
+        title: title(shift),
         note: note.isEmpty ? null : note,
       ));
     }
     return events;
   }
 
+  /// "🌙 야간 22–06", "🏖️ 휴무".
+  static String title(Shift shift) {
+    final label = [
+      if (emoji[shift.type] != null) emoji[shift.type]!,
+      AppHelpers.getShiftLabel(shift.type),
+    ].join(' ');
+    if (shift.type == AppConstants.shiftOff) return label;
+
+    final defaults = AppConstants.defaultShiftTimes[shift.type];
+    final start = _orNull(shift.startTime) ?? defaults?['start'];
+    final end = _orNull(shift.endTime) ?? defaults?['end'];
+    if (start == null) return label;
+    return end == null
+        ? '$label ${_short(start)}~'
+        : '$label ${_short(start)}–${_short(end)}';
+  }
+
+  /// "06:00" → "06", "21:30" stays.
+  static String _short(String hhmm) =>
+      hhmm.endsWith(':00') ? hhmm.substring(0, hhmm.length - 3) : hhmm;
+
   static String? _orNull(String? s) => (s == null || s.isEmpty) ? null : s;
 }
 
 enum CalendarSyncResult { synced, denied, failed, unsupported }
 
-/// Keeps the "Change 근무" calendar in the iOS Calendar app in step with the
+/// Keeps the app's own calendar in the iOS Calendar app in step with the
 /// schedule. iOS only: the native side is EventKit.
 class CalendarSyncService {
   static final CalendarSyncService instance = CalendarSyncService._();
@@ -140,11 +156,19 @@ class CalendarSyncService {
     if (!await isEnabled()) return;
     final prefs = await SharedPreferences.getInstance();
     final today = DateFormat('yyyy-MM-dd').format(DateTime.now());
-    if (prefs.getString(_lastSyncKey) == today) return;
+    if (prefs.getString(_lastSyncKey) == today &&
+        prefs.getInt(_formatKey) == _format) {
+      return;
+    }
     await syncNow();
   }
 
   static const _lastSyncKey = 'calendar_sync_last_day';
+
+  /// Bump when the event layout changes, so calendars written in the old
+  /// layout are rewritten on the next launch rather than the next day.
+  static const _formatKey = 'calendar_sync_format';
+  static const _format = 2;
 
   Future<CalendarSyncResult> syncNow() async {
     if (!isSupported) return CalendarSyncResult.unsupported;
@@ -160,14 +184,19 @@ class CalendarSyncService {
       final shifts = (await DatabaseService.instance.getAllShifts()).where(
           (s) => !s.date.isBefore(from) && !s.date.isAfter(to));
 
+      final prefs = await SharedPreferences.getInstance();
+      final includeOff = prefs.getBool(AppConstants.calendarShowOffKey) ?? true;
+
       final fmt = DateFormat('yyyy-MM-dd');
       await _channel.invokeMethod<int>('sync', {
         'from': fmt.format(from),
         'to': fmt.format(to),
-        'events': CalendarEventBuilder.build(shifts).map((e) => e.toMap()).toList(),
+        'events': CalendarEventBuilder.build(shifts, includeOff: includeOff)
+            .map((e) => e.toMap())
+            .toList(),
       });
-      final prefs = await SharedPreferences.getInstance();
       await prefs.setString(_lastSyncKey, fmt.format(now));
+      await prefs.setInt(_formatKey, _format);
       return CalendarSyncResult.synced;
     } catch (e) {
       if (kDebugMode) debugPrint('[CalendarSync] sync failed: $e');

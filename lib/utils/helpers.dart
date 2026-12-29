@@ -29,6 +29,8 @@ class AppHelpers {
         return '야간';
       case AppConstants.shiftOff:
         return '휴무';
+      case AppConstants.shiftTraining:
+        return '교육';
       default:
         return '미정';
     }
@@ -37,7 +39,10 @@ class AppHelpers {
   /// How a shift is named in prose: "주간 근무", but plain "휴무" for a day
   /// off — "휴무 근무" reads as a contradiction.
   static String getShiftDisplayName(String shiftType) {
-    if (shiftType == AppConstants.shiftOff) return '휴무';
+    if (shiftType == AppConstants.shiftOff ||
+        shiftType == AppConstants.shiftTraining) {
+      return getShiftLabel(shiftType);
+    }
     return '${getShiftLabel(shiftType)} 근무';
   }
 
@@ -52,6 +57,8 @@ class AppHelpers {
         return '야';
       case AppConstants.shiftOff:
         return '휴';
+      case AppConstants.shiftTraining:
+        return '교';
       default:
         return '-';
     }
@@ -67,6 +74,8 @@ class AppHelpers {
         return const Color(0xFF8B7EC8); // Soft lavender
       case AppConstants.shiftOff:
         return const Color(0xFF7CB88A); // Sage green
+      case AppConstants.shiftTraining:
+        return const Color(0xFF5FA8C9); // Steel blue
       default:
         return const Color(0xFF8A7E73); // Warm grey
     }
@@ -82,6 +91,8 @@ class AppHelpers {
         return Icons.nightlight_round;
       case AppConstants.shiftOff:
         return Icons.weekend_rounded;
+      case AppConstants.shiftTraining:
+        return Icons.school_rounded;
       default:
         return Icons.help_outline_rounded;
     }
