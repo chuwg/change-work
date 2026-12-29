@@ -49,7 +49,8 @@
 - 시작 탭 지정은 `flutter.debug_initial_tab` 프리퍼런스.
 - 워치 캡처는 재설치 없이 `defaults write` 하면 cfprefsd 캐시에 막힌다 — 캡처마다 uninstall/install.
 - 화면 실측은 `integration_test/` + `flutter test integration_test/<파일> -d <udid>` — 테스트 끝나면 앱이 지워진다. 앱 `main()`·`NotificationService.initialize()` 는 알림 권한 팝업에서 멈추므로 테스트는 권한 요청 없이 초기화한다(예: `drowsy_check_test.dart`). 권한이 없으면 OS 알림 대기열은 비어 있다.
-- 캘린더 권한은 설치 전에도 `simctl privacy <udid> grant calendar com.change.app.change` 로 미리 줄 수 있다. 캘린더 DB(`data/Library/Calendar/Calendar.sqlitedb`)를 앱 실행 중에 고치면 EventKit 캐시 때문에 앱이 못 본다.
+- 캘린더 전체 접근은 앱이 **설치된 채 꺼져 있을 때** `simctl privacy <udid> grant calendar com.change.app.change` 로 준다 — 설치 전에 주면 권한 팝업이 떠서 테스트가 멈추고, 실행 중에 주면 앱이 종료된다. 테스트가 끝나 앱이 지워지면 권한 기록도 지워진다. 결과는 `data/Library/Calendar/Calendar.sqlitedb` 를 읽어 확인하고, 앱 실행 중에 DB를 고치면 EventKit 캐시 때문에 앱이 못 본다.
+- 통합 테스트를 돌리면 `ios/Flutter/Generated.xcconfig` 의 `FLUTTER_TARGET` 이 임시 파일로 바뀌어 이후 xcodebuild가 실패한다 — `flutter build ios --config-only --no-codesign` 으로 되돌린다.
 
 ## 출시
 
