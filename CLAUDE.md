@@ -16,6 +16,7 @@
 
 - 알림 시각·문구는 `lib/services/notification_plan.dart` 의 `NotificationPlanner.build` 한 곳에서만 정한다(알림 상태 화면·테스트가 공유).
 - 재예약은 `NotificationScheduler.rescheduleForSchedule(state)` 로만 — 이전 슬롯을 먼저 취소해 중복을 막는다.
+- iOS 27은 알림 권한이 없으면 `zonedSchedule` 이 예외(UNErrorDomain 2003)를 던진다 — `_schedule` 이 권한 없음이면 삼킨다. 알림 실패가 근무 저장·온보딩 흐름을 막으면 안 된다(1.0.15 심사 거절 원인).
 - `zonedSchedule` 직접 호출 금지 — `NotificationService._schedule` 이 Android 12+ exact 실패를 inexact로 폴백한다.
 - 슬롯 ID: 스마트수면 1100~1106, 근무 2000~2006, 동기부여 3000, 사전알림 4000~4006, 카페인 5000~5006, 주간리포트 6000(플래너 밖·`reservedIds`), 회복가이드 7000~7006, 퇴근졸음 8000~8006. 새 알림은 겹치지 않는 대역을 쓴다.
 - 수면·낮잠·카페인 알림은 해당 근무 **당일** 기준(취침 = 근무 시작 − 목표 수면 − 1h). "내일 근무 + 오늘 날짜"로 짜면 야간 낮잠 알림이 하루 일찍 뜬다.
@@ -49,7 +50,7 @@
 - Flutter 프리퍼런스는 `simctl spawn <udid> defaults write <앱 데이터 컨테이너>/Library/Preferences/com.change.app.change flutter.<키> …` 로 쓴다 — 도메인 이름만 쓰면 다른 plist에 써져 조용히 무시된다.
 - 시작 탭 지정은 `flutter.debug_initial_tab` 프리퍼런스.
 - 워치 캡처는 재설치 없이 `defaults write` 하면 cfprefsd 캐시에 막힌다 — 캡처마다 uninstall/install.
-- 화면 실측은 `integration_test/` + `flutter test integration_test/<파일> -d <udid>` — 테스트 끝나면 앱이 지워진다. 앱 `main()`·`NotificationService.initialize()` 는 알림 권한 팝업에서 멈추므로 테스트는 권한 요청 없이 초기화한다(예: `drowsy_check_test.dart`). 권한이 없으면 OS 알림 대기열은 비어 있다.
+- 화면 실측은 `integration_test/` + `flutter test integration_test/<파일> -d <udid>` — 테스트 끝나면 앱이 지워진다. 앱 `main()`·`NotificationService.initialize()` 는 알림 권한 팝업에서 멈추므로 테스트는 권한 요청 없이 초기화한다(예: `drowsy_check_test.dart`). 권한이 없으면 OS 알림 대기열은 비어 있다. 알림·첫 실행 흐름은 iOS 27 시뮬레이터(`iPhone 17 Pro Max iOS27`)에서도 돌린다 — 26.5에선 권한 없는 예약이 조용히 통과해 버그가 안 보인다(`onboarding_fresh_test.dart`).
 - 캘린더 전체 접근은 앱이 **설치된 채 꺼져 있을 때** `simctl privacy <udid> grant calendar com.change.app.change` 로 준다 — 설치 전에 주면 권한 팝업이 떠서 테스트가 멈추고, 실행 중에 주면 앱이 종료된다. 테스트가 끝나 앱이 지워지면 권한 기록도 지워진다. 결과는 `data/Library/Calendar/Calendar.sqlitedb` 를 읽어 확인하고, 앱 실행 중에 DB를 고치면 EventKit 캐시 때문에 앱이 못 본다.
 - 통합 테스트를 돌리면 `ios/Flutter/Generated.xcconfig` 의 `FLUTTER_TARGET` 이 임시 파일로 바뀌어 이후 xcodebuild가 실패한다 — `flutter build ios --config-only --no-codesign` 으로 되돌린다.
 

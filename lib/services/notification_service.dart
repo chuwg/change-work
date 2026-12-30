@@ -41,16 +41,39 @@ class NotificationService {
           matchDateTimeComponents: matchDateTimeComponents,
         );
 
-    if (!_exactAlarmsBlocked) {
-      try {
-        await run(AndroidScheduleMode.exactAllowWhileIdle);
-        return;
-      } on PlatformException catch (e) {
-        if (e.code != 'exact_alarms_not_permitted') rethrow;
-        _exactAlarmsBlocked = true;
+    try {
+      if (!_exactAlarmsBlocked) {
+        try {
+          await run(AndroidScheduleMode.exactAllowWhileIdle);
+          return;
+        } on PlatformException catch (e) {
+          if (e.code != 'exact_alarms_not_permitted') rethrow;
+          _exactAlarmsBlocked = true;
+        }
       }
+      await run(AndroidScheduleMode.inexactAllowWhileIdle);
+    } on PlatformException {
+      // iOS 27 refuses to queue anything once the user has said no to
+      // notifications (UNErrorDomain 2003) where earlier versions accepted it
+      // silently. There is nothing to deliver then, so it is not an error —
+      // letting it escape left every caller (onboarding's "시작하기", shift
+      // edits) stuck on the await.
+      if (await _notificationsAllowed() == false) return;
+      rethrow;
     }
-    await run(AndroidScheduleMode.inexactAllowWhileIdle);
+  }
+
+  /// False only when the OS says notifications are off for this app.
+  Future<bool?> _notificationsAllowed() async {
+    try {
+      final ios = _plugin.resolvePlatformSpecificImplementation<
+          IOSFlutterLocalNotificationsPlugin>();
+      if (ios != null) return (await ios.checkPermissions())?.isEnabled;
+      final android = _plugin.resolvePlatformSpecificImplementation<
+          AndroidFlutterLocalNotificationsPlugin>();
+      if (android != null) return await android.areNotificationsEnabled();
+    } catch (_) {}
+    return null;
   }
 
   Future<void> initialize() async {

@@ -21,6 +21,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
   final PageController _pageController = PageController();
   int _currentPage = 0;
   String? _selectedPatternId;
+  bool _finishing = false;
 
   // Profile fields
   final _birthYearController = TextEditingController();
@@ -107,27 +108,16 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
                             curve: Curves.easeInOut,
                           );
                         } else {
-                          // Apply selected pattern
-                          final patternId =
-                              _selectedPatternId ?? 'preset_2shift';
-                          final pattern = ShiftPattern.presets.firstWhere(
-                            (p) => p.id == patternId,
-                          );
-                          await ref
-                              .read(scheduleProvider.notifier)
-                              .applyPattern(pattern, DateTime.now(), 3);
-
-                          if (widget.onComplete != null) {
-                            widget.onComplete!();
-                          } else {
-                            if (mounted) {
-                              Navigator.pushReplacementNamed(context, '/');
-                            }
-                          }
+                          await _finish();
                         }
                       },
-                      child:
-                          Text(_currentPage == _totalPages - 1 ? '시작하기' : '다음'),
+                      child: _finishing
+                          ? const SizedBox(
+                              width: 20,
+                              height: 20,
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            )
+                          : Text(_currentPage == _totalPages - 1 ? '시작하기' : '다음'),
                     ),
                   ),
                 ],
@@ -137,6 +127,33 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
         ),
       ),
     );
+  }
+
+  /// Apply the chosen pattern and enter the app. Entering must not hinge on
+  /// the schedule write: a failure there used to swallow the tap, leaving
+  /// "시작하기" looking dead, while the pattern can still be set later from
+  /// the calendar.
+  Future<void> _finish() async {
+    if (_finishing) return;
+    setState(() => _finishing = true);
+    try {
+      final patternId = _selectedPatternId ?? 'preset_2shift';
+      final pattern = ShiftPattern.presets.firstWhere(
+        (p) => p.id == patternId,
+        orElse: () => ShiftPattern.presets.first,
+      );
+      await ref
+          .read(scheduleProvider.notifier)
+          .applyPattern(pattern, DateTime.now(), 3);
+    } catch (e) {
+      debugPrint('[Onboarding] applying the pattern failed: $e');
+    }
+
+    if (widget.onComplete != null) {
+      widget.onComplete!();
+    } else if (mounted) {
+      Navigator.pushReplacementNamed(context, '/');
+    }
   }
 
   Future<void> _saveProfile() async {

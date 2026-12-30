@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'package:flutter/foundation.dart' show debugPrint;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:uuid/uuid.dart';
@@ -97,7 +98,13 @@ class ScheduleNotifier extends StateNotifier<ScheduleState> {
   /// Everything downstream of the schedule: OS notifications now, the iOS
   /// calendar mirror and the iCloud backup shortly after (debounced).
   Future<void> _onScheduleChanged() async {
-    await NotificationScheduler.rescheduleForSchedule(state);
+    // The shifts are already saved; a notification failure must not turn the
+    // edit itself into an error and leave the screen waiting on it.
+    try {
+      await NotificationScheduler.rescheduleForSchedule(state);
+    } catch (e) {
+      debugPrint('[Schedule] reschedule failed: $e');
+    }
     CalendarSyncService.instance.scheduleSync();
     BackupService.instance.scheduleBackup();
   }

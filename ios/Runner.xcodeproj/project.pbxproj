@@ -904,7 +904,7 @@
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGN_ENTITLEMENTS = ChangeWatch/ChangeWatch.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 9;
+				CURRENT_PROJECT_VERSION = 10;
 				DEVELOPMENT_TEAM = 46JK8AG764;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = ChangeWatch/Info.plist;
@@ -928,7 +928,7 @@
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGN_ENTITLEMENTS = ChangeWatch/ChangeWatch.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 9;
+				CURRENT_PROJECT_VERSION = 10;
 				DEVELOPMENT_TEAM = 46JK8AG764;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = ChangeWatch/Info.plist;
@@ -1000,7 +1000,7 @@
 			buildSettings = {
 				CODE_SIGN_ENTITLEMENTS = ChangeWatchComplication/ChangeWatchComplication.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 9;
+				CURRENT_PROJECT_VERSION = 10;
 				DEVELOPMENT_TEAM = 46JK8AG764;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = ChangeWatchComplication/Info.plist;
@@ -1021,7 +1021,7 @@
 			buildSettings = {
 				CODE_SIGN_ENTITLEMENTS = ChangeWatchComplication/ChangeWatchComplication.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 9;
+				CURRENT_PROJECT_VERSION = 10;
 				DEVELOPMENT_TEAM = 46JK8AG764;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = ChangeWatchComplication/Info.plist;
@@ -1043,7 +1043,7 @@
 				CLANG_ENABLE_OBJC_WEAK = NO;
 				CODE_SIGN_ENTITLEMENTS = ChangeWidget/ChangeWidget.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 9;
+				CURRENT_PROJECT_VERSION = 10;
 				DEVELOPMENT_TEAM = 46JK8AG764;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = ChangeWidget/Info.plist;
@@ -1064,7 +1064,7 @@
 				CLANG_ENABLE_OBJC_WEAK = NO;
 				CODE_SIGN_ENTITLEMENTS = ChangeWidget/ChangeWidget.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 9;
+				CURRENT_PROJECT_VERSION = 10;
 				DEVELOPMENT_TEAM = 46JK8AG764;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = ChangeWidget/Info.plist;
@@ -1084,7 +1084,7 @@
 			buildSettings = {
 				CODE_SIGN_ENTITLEMENTS = ChangeWatchComplication/ChangeWatchComplication.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 9;
+				CURRENT_PROJECT_VERSION = 10;
 				DEVELOPMENT_TEAM = 46JK8AG764;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = ChangeWatchComplication/Info.plist;
@@ -1267,7 +1267,7 @@
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGN_ENTITLEMENTS = ChangeWatch/ChangeWatch.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 9;
+				CURRENT_PROJECT_VERSION = 10;
 				DEVELOPMENT_TEAM = 46JK8AG764;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = ChangeWatch/Info.plist;
@@ -1290,7 +1290,7 @@
 				CLANG_ENABLE_OBJC_WEAK = NO;
 				CODE_SIGN_ENTITLEMENTS = ChangeWidget/ChangeWidget.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 9;
+				CURRENT_PROJECT_VERSION = 10;
 				DEVELOPMENT_TEAM = 46JK8AG764;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = ChangeWidget/Info.plist;
