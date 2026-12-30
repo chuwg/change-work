@@ -59,6 +59,8 @@
 - 버전은 pubspec과 pbxproj의 워치·컴플리케이션·위젯 3타깃 `MARKETING_VERSION`/`CURRENT_PROJECT_VERSION` 을 함께 올린다(불일치 시 ITMS-90473).
 - 변경 내역은 `CHANGELOG.md` 에 버전별로(추가/버그 수정/정리, 사용자가 읽는 문장). README의 옛 "수정 내역" 절은 더 쓰지 않는다.
 - 업로드 성공 ≠ 출시 — appStoreVersion 상태까지 확인한다.
+- 시뮬레이터 통합 테스트 뒤 바로 아카이브하면 `objective_c`·`sqlite3` 프레임워크가 시뮬레이터용으로 들어가 검증이 실패한다(90208·91169) — 아카이브 전에 `flutter clean`.
+- 거절 후 재제출은 새 빌드를 연결해도 API `submitted:true` 가 409("not ready")로 막힌다 — 웹 버전 화면의 "심사 업데이트" → 제출 화면 "앱 심사에 다시 제출".
 - 제출은 App Store Connect API(앱 ID 6759284358): 버전 생성 → whatsNew(ko) → 빌드 연결 → 스크린샷 → reviewSubmission. 심사 연락처 4개(이름·성·이메일·전화 `+82 10-…`)는 한 PATCH에 같이 보낸다.
 - Apple이 연령 등급 질문을 추가하면 제출이 409(`ageRatingDeclarations` 속성 누락)로 막힌다 — 앱에 위치·소셜·데이팅 기능이 없으니 해당 bool을 `false` 로 PATCH 한다(GET은 `appInfos/<id>/ageRatingDeclaration` 으로만 된다).
 - 워치 스크린샷 타입은 `APP_WATCH_SERIES_10`(416×496). iPhone·iPad 스크린샷은 새 버전에 자동 승계된다.
